@@ -1,15 +1,53 @@
 # CCNA3
 
+Continuação do CCNA2 (SRWE). As bases de configuração são os ficheiros por equipamento de Zagreb, Pula e Split. Este README regista **o que muda no CCNA3** e o **plano de endereçamento completo e atualizado**.
 
+## Índice
 
+1. [Visão geral](#visão-geral)
+2. [VLANs](#vlans)
+3. [Parte 1: Clear Configs and Reload the Equipment](#parte-1-clear-configs-and-reload-the-equipment)
+4. [Parte 3: Change Interface Configuration](#parte-3-change-interface-configuration-2-pontos)
+   - [Step 1: Subnetting](#step-1-subnetting)
+   - [Step 2: Interface addressing](#step-2-interface-addressing)
+   - [Step 3: Nova rede de voz (VLAN 40)](#step-3-nova-rede-de-voz-vlan-40-voip)
+   - [Comandos](#comandos)
+   - [Rotas estáticas ajustadas aos túneis](#rotas-estáticas-ajustadas-aos-túneis)
+   - [Notas](#notas)
 
+---
 
+## Visão geral
 
+| Localização | Bloco IPv4 | Bloco IPv6 | Equipamentos |
+|---|---|---|---|
+| Zagreb | 172.20.0.0/21 | 2001:A::/61 | RT1-Zg, MLS1-Zg, MLS2-Zg, SW1-Zg, SW2-Zg, DHCP-SRV, WLC1-Zg, AP1-Zg, PCA, PCB |
+| Pula | 172.20.8.0/22 | 2001:B::/61 | RT1-Pl, SW1-Pl, AP1-Pl, PCC |
+| Split | 172.20.12.0/23 | 2001:C::/61 | RT1-St, SW1-St, AP1-St, PCD |
+| Túneis (ex-ligações) | 10.0.0.0/28 (3 x /30) | link-local | RT1-Zg, RT1-Pl, RT1-St |
 
+**O que muda face ao CCNA2**
 
+- A ligação entre localizações deixa de ser feita por subinterfaces VLAN 102/103/203 no SW0. Passa a haver **Internet por DHCP na Gig0/2** de cada router e **túneis** (`Tunnel102`, `Tunnel103`, `Tunnel203`) com os endereços 10.0.0.x.
+- Em Pula e Split a rede **Design** passa a ser **VoIP (VLAN 40)**, numa subinterface `Gig0/1.40`. As loopbacks Design desaparecem.
+- A rede **Guests-St** passa a **/27** (estava /26 e sobrepunha-se às redes APs e Management).
 
+## VLANs
 
+| VLAN | Nome | Onde existe |
+|---|---|---|
+| 5 | APs | Todas as localizações |
+| 6 | MANAGEMENT | Todas as localizações |
+| 7 | NATIVE | Todos os switches (native dos trunks) |
+| 10 | SERVERS | Zagreb |
+| 20 | ADMINISTRATION | Zagreb |
+| 30 | STAFF | Todas as localizações |
+| 40 | VOIP | Zagreb e, a partir do CCNA3, Pula e Split |
+| 50 | WIRELESS | Todas as localizações |
+| 60 | GUESTS | Todas as localizações |
+| 99 | BLACKHOLE | Portas não usadas |
 
+---
 
 ## Parte 1: Clear Configs and Reload the Equipment
 
@@ -26,77 +64,113 @@
 
 ### Routers (RT1-Zg, RT1-Pl, RT1-St)
 
-​```
+```
 Router# erase startup-config
 Router# reload
-​```
+```
 
 Responde `confirm` ao erase e `no` se perguntar para guardar alterações antes do reload.
 
 ### Switches (4x 2960 e 2x multilayer)
 
-​```
+```
 Switch# erase startup-config
 Switch# delete flash:vlan.dat
 Switch# reload
 Switch# show sdm prefer
-​```
+```
 
 Confirma o nome do ficheiro com `dir flash:` antes. Se o vlan.dat não existir, dá erro e não há problema.
 
 ### WLC (CLI, 2100/2500)
 
-​```
+```
 (Cisco Controller) > clear config
 Are you sure you want to clear the configuration? (y/n) y
 (Cisco Controller) > reset system
 Would you like to save them now? (y/N) n
-​```
+```
 
 ### APs (1702)
 
-​```
+```
 AP# capwap ap erase all
 AP# reload
-​```
+```
 
 Alternativa: reset físico, carregando no botão MODE enquanto liga o AP, durante cerca de 20 s.
+
+---
 
 # Parte 3: Change Interface Configuration (2 pontos)
 
 ## Step 1: Subnetting
 
+### Ligações entre localizações (agora túneis)
+
 Os endereços usados nas ligações entre localizações passam a ser usados nos túneis IPsec.
 
-| Localização | Subnet | Prefixo |
-|---|---|---|
-| Zagreb-Pula (Tunnel) | 10.0.0.0 | /30 |
-| Zagreb-Split (Tunnel) | 10.0.0.4 | /30 |
-| Pula-Split (Tunnel) | 10.0.0.8 | /30 |
+| Túnel | Subnet | Prefixo | Ponta A | Ponta B |
+|---|---|---|---|---|
+| Zagreb-Pula (Tunnel102) | 10.0.0.0 | /30 | RT1-Zg 10.0.0.1 | RT1-Pl 10.0.0.2 |
+| Zagreb-Split (Tunnel103) | 10.0.0.4 | /30 | RT1-Zg 10.0.0.5 | RT1-St 10.0.0.6 |
+| Pula-Split (Tunnel203) | 10.0.0.8 | /30 | RT1-Pl 10.0.0.9 | RT1-St 10.0.0.10 |
+
+### Zagreb (172.20.0.0/21 | 2001:A::/61)
+
+| Rede | Hosts | VLAN | IPv4 Subnet | Prefix | IPv6 Subnet |
+|---|---|---|---|---|---|
+| VoIP | 500 | 40 | 172.20.0.0 | /23 | 2001:A::/64 |
+| Wireless-Zg | 500 | 50 | 172.20.2.0 | /23 | 2001:A:0:1::/64 |
+| Administration | 250 | 20 | 172.20.4.0 | /24 | 2001:A:0:2::/64 |
+| Staff | 250 | 30 | 172.20.5.0 | /24 | 2001:A:0:3::/64 |
+| Guests-Zg | 250 | 60 | 172.20.6.0 | /24 | 2001:A:0:4::/64 |
+| Management | 30 | 6 | 172.20.7.0 | /27 | 2001:A:0:5::/64 |
+| Servers | 30 | 10 | 172.20.7.32 | /27 | 2001:A:0:6::/64 |
+| APs | 30 | 5 | 172.20.7.64 | /27 | 2001:A:0:7::/64 |
+| To MLS1 | 2 | - | 172.20.7.96 | /30 | link-local |
+| To MLS2 | 2 | - | 172.20.7.100 | /30 | link-local |
+| Free Space | - | - | 172.20.7.104 (/29), 172.20.7.112 (/28), 172.20.7.128 (/25) | - | - |
+
+### Pula (172.20.8.0/22 | 2001:B::/61)
+
+| Rede | Hosts | VLAN / Interface | IPv4 Subnet | Prefix | IPv6 Subnet |
+|---|---|---|---|---|---|
+| Engineering | 250 | Lo0 | 172.20.8.0 | /24 | 2001:B::/64 |
+| Wireless-Pl | 250 | 50 | 172.20.9.0 | /24 | 2001:B:0:1::/64 |
+| Communication | 100 | Lo1 | 172.20.10.0 | /25 | 2001:B:0:2::/64 |
+| Staff | 100 | 30 | 172.20.10.128 | /25 | 2001:B:0:3::/64 |
+| Guests-Pl | 50 | 60 | 172.20.11.0 | /26 | 2001:B:0:4::/64 |
+| **VoIP (ex-Design)** | 25 | **40** | 172.20.11.64 | /27 | 2001:B:0:5::/64 |
+| APs | 6 | 5 | 172.20.11.96 | /29 | 2001:B:0:6::/64 |
+| Management | 6 | 6 | 172.20.11.104 | /29 | 2001:B:0:7::/64 |
+| Free Space | - | - | 172.20.11.112 (/28), 172.20.11.128 (/25) | - | - |
+
+### Split (172.20.12.0/23 | 2001:C::/61)
 
 ### Correção ao endereçamento de Split
 
 A rede **Guests-St** estava em `172.20.13.192/26` (.192 a .255), o que se sobrepunha às redes APs e Management. Para 30 hosts, o correto é **/27**.
 
-| Rede | Hosts | IPv4 Subnet | Prefix | IPv6 Subnet |
-|---|---|---|---|---|
-| Staff | 100 | 172.20.12.0 | /25 | 2001:C::/64 |
-| Wireless-St | 100 | 172.20.12.128 | /25 | 2001:C:0:1::/64 |
-| Multimedia | 50 | 172.20.13.0 | /26 | 2001:C:0:2::/64 |
-| **VoIP (ex-Design)** | 50 | 172.20.13.64 | /26 | 2001:C:0:3::/64 |
-| Communication | 50 | 172.20.13.128 | /26 | 2001:C:0:4::/64 |
-| Guests-St | 30 | 172.20.13.192 | **/27** | 2001:C:0:5::/64 |
-| APs | 6 | 172.20.13.224 | /29 | 2001:C:0:6::/64 |
-| Management | 6 | 172.20.13.232 | /29 | 2001:C:0:7::/64 |
-| Free Space | - | 172.20.13.240 | /28 | - |
-
-Em Pula, a rede **Design** (172.20.11.64/27, 2001:B:0:5::/64) passa a ser **VoIP (VLAN 40)**. Os restantes endereços mantêm-se.
+| Rede | Hosts | VLAN / Interface | IPv4 Subnet | Prefix | IPv6 Subnet |
+|---|---|---|---|---|---|
+| Staff | 100 | 30 | 172.20.12.0 | /25 | 2001:C::/64 |
+| Wireless-St | 100 | 50 | 172.20.12.128 | /25 | 2001:C:0:1::/64 |
+| Multimedia | 50 | Lo0 | 172.20.13.0 | /26 | 2001:C:0:2::/64 |
+| **VoIP (ex-Design)** | 50 | **40** | 172.20.13.64 | /26 | 2001:C:0:3::/64 |
+| Communication | 50 | Lo2 | 172.20.13.128 | /26 | 2001:C:0:4::/64 |
+| Guests-St | 30 | 60 | 172.20.13.192 | **/27** | 2001:C:0:5::/64 |
+| APs | 6 | 5 | 172.20.13.224 | /29 | 2001:C:0:6::/64 |
+| Management | 6 | 6 | 172.20.13.232 | /29 | 2001:C:0:7::/64 |
+| Free Space | - | - | 172.20.13.240 | /28 | - |
 
 ## Step 2: Interface addressing
 
 As subinterfaces Gig0/2.102, .103 e .203 desaparecem. As Gig0/2 passam a DHCP e os endereços 10.0.0.x passam para as interfaces Tunnel. Os link-locals duplicados foram corrigidos (cada lado de um link tem um valor diferente).
 
-### RT1-Zg
+### Zagreb
+
+#### RT1-Zg
 
 | Interface | IPv4 | Prefix | IPv6 | Description | Gateway |
 |---|---|---|---|---|---|
@@ -106,41 +180,109 @@ As subinterfaces Gig0/2.102, .103 e .203 desaparecem. As Gig0/2 passam a DHCP e 
 | Tunnel102 | 10.0.0.1 | /30 | FE80::1:2 (link-local) | Tunnel to RT1-Pl | N/A |
 | Tunnel103 | 10.0.0.5 | /30 | FE80::1:3 (link-local) | Tunnel to RT1-St | N/A |
 
-### RT1-Pl
+#### MLS1-Zg e MLS2-Zg (routed ports)
 
-| Interface | IPv4 | Prefix | IPv6 | Description | Gateway |
-|---|---|---|---|---|---|
-| Gig0/1.5 | 172.20.11.97 | /29 | 2001:B:0:6::1/64 | APs VLAN 5 | N/A |
-| Gig0/1.6 | 172.20.11.105 | /29 | 2001:B:0:7::1/64 | Management VLAN 6 | N/A |
-| Gig0/1.30 | 172.20.10.129 | /25 | 2001:B:0:3::1/64 | Staff VLAN 30 | N/A |
-| **Gig0/1.40** | **172.20.11.65** | **/27** | **2001:B:0:5::1/64** | **VoIP VLAN 40** | N/A |
-| Gig0/1.50 | 172.20.9.1 | /24 | 2001:B:0:1::1/64 | Wireless-Pl VLAN 50 | N/A |
-| Gig0/1.60 | 172.20.11.1 | /26 | 2001:B:0:4::1/64 | Guests-Pl VLAN 60 | N/A |
-| Gig0/2 | DHCP (ISEP ACADEMY) | - | - | Internet Connection | N/A |
-| Tunnel102 | 10.0.0.2 | /30 | FE80::2:1 (link-local) | Tunnel to RT1-Zg | N/A |
-| Tunnel203 | 10.0.0.9 | /30 | FE80::2:3 (link-local) | Tunnel to RT1-St | N/A |
-| Lo0 | 172.20.8.1 | /24 | 2001:B::1/64 | Engineering | N/A |
-| Lo1 | 172.20.10.1 | /25 | 2001:B:0:2::1/64 | Communication | N/A |
+| Device | Interface | IPv4 | Prefix | IPv6 (link-local) | Description | Gateway |
+|---|---|---|---|---|---|---|
+| MLS1-Zg | Gig1/0/1 | 172.20.7.98 | /30 | FE80::11 | Connection to RT1-Zg | 172.20.7.97 |
+| MLS2-Zg | Fa0/1 (3560) | 172.20.7.102 | /30 | FE80::22 | Connection to RT1-Zg | 172.20.7.101 |
+
+#### MLS1-Zg / MLS2-Zg: SVIs e HSRP
+
+| VLAN | Nome | MLS1 IPv4 | MLS2 IPv4 | vIP HSRP (IPv4) | Máscara | MLS1 IPv6 | MLS2 IPv6 | HSRP ativo |
+|---|---|---|---|---|---|---|---|---|
+| 5 | APs | 172.20.7.65 | 172.20.7.66 | 172.20.7.67 | /27 | 2001:A:0:7::1/64 | 2001:A:0:7::2/64 | MLS1 |
+| 6 | Management | 172.20.7.1 | 172.20.7.2 | 172.20.7.3 | /27 | 2001:A:0:5::1/64 | 2001:A:0:5::2/64 | MLS1 |
+| 10 | Servers | 172.20.7.33 | 172.20.7.34 | 172.20.7.35 | /27 | 2001:A:0:6::1/64 | 2001:A:0:6::2/64 | MLS1 |
+| 20 | Administration | 172.20.4.1 | 172.20.4.2 | 172.20.4.3 | /24 | 2001:A:0:2::1/64 | 2001:A:0:2::2/64 | MLS1 |
+| 30 | Staff | 172.20.5.1 | 172.20.5.2 | 172.20.5.3 | /24 | 2001:A:0:3::1/64 | 2001:A:0:3::2/64 | MLS1 |
+| 40 | VoIP | 172.20.0.1 | 172.20.0.2 | 172.20.0.3 | /23 | 2001:A::1/64 | 2001:A::2/64 | MLS2 |
+| 50 | Wireless-Zg | 172.20.2.1 | 172.20.2.2 | 172.20.2.3 | /23 | 2001:A:0:1::1/64 | 2001:A:0:1::2/64 | MLS2 |
+| 60 | Guests-Zg | 172.20.6.1 | 172.20.6.2 | 172.20.6.3 | /24 | 2001:A:0:4::1/64 | 2001:A:0:4::2/64 | MLS2 |
+
+O HSRP é só IPv4. Link-locals das SVIs: MLS1 `FE80::1:<VLAN>`, MLS2 `FE80::2:<VLAN>`.
+
+#### Restantes equipamentos de Zagreb
+
+| Device | Interface | IPv4 | Prefix | IPv6 | Description | Gateway |
+|---|---|---|---|---|---|---|
+| SW1-Zg | VLAN 6 | 172.20.7.4 | /27 | 2001:A:0:5::4/64 (FE80::4) | Management | 172.20.7.3 |
+| SW2-Zg | VLAN 6 | 172.20.7.5 | /27 | 2001:A:0:5::5/64 (FE80::5) | Management | 172.20.7.3 |
+| DHCP-SRV | Gig0/0 | 172.20.7.36 | /27 | 2001:A:0:6::5/64 (FE80::36) | Servers VLAN 10 | 172.20.7.35 / 2001:A:0:6::1 |
+| WLC1-Zg | Management | 172.20.7.6 | /27 | N/A | Management | 172.20.7.3 |
+| WLC1-Zg | wireless-zg (VLAN 50) | 172.20.2.4 | /23 | N/A | Wireless-Zg | 172.20.2.3 |
+| WLC1-Zg | guests-zg (VLAN 60) | 172.20.6.4 | /24 | N/A | Guests-Zg | 172.20.6.3 |
+| AP1-Zg | Fa1 | 172.20.7.68 | /27 | N/A | APs | 172.20.7.67 |
+| PCA / PCB | - | DHCP | - | DHCP / SLAAC | Hosts com fios (VLAN 20/30) | vIP da VLAN |
+
+### Pula
+
+#### RT1-Pl
+
+| Interface | IPv4 | Prefix | IPv6 | Link-local | Description | Gateway |
+|---|---|---|---|---|---|---|
+| Gig0/1.5 | 172.20.11.97 | /29 | 2001:B:0:6::1/64 | FE80::5 | APs VLAN 5 | N/A |
+| Gig0/1.6 | 172.20.11.105 | /29 | 2001:B:0:7::1/64 | FE80::6 | Management VLAN 6 | N/A |
+| Gig0/1.30 | 172.20.10.129 | /25 | 2001:B:0:3::1/64 | FE80::30 | Staff VLAN 30 | N/A |
+| **Gig0/1.40** | **172.20.11.65** | **/27** | **2001:B:0:5::1/64** | FE80::40 | **VoIP VLAN 40** | N/A |
+| Gig0/1.50 | 172.20.9.1 | /24 | 2001:B:0:1::1/64 | FE80::50 | Wireless-Pl VLAN 50 | N/A |
+| Gig0/1.60 | 172.20.11.1 | /26 | 2001:B:0:4::1/64 | FE80::60 | Guests-Pl VLAN 60 | N/A |
+| Gig0/2 | DHCP (ISEP ACADEMY) | - | - | - | Internet Connection | N/A |
+| Tunnel102 | 10.0.0.2 | /30 | - | FE80::2:1 | Tunnel to RT1-Zg | N/A |
+| Tunnel203 | 10.0.0.9 | /30 | - | FE80::2:3 | Tunnel to RT1-St | N/A |
+| Lo0 | 172.20.8.1 | /24 | 2001:B::1/64 | FE80::10 | Engineering | N/A |
+| Lo1 | 172.20.10.1 | /25 | 2001:B:0:2::1/64 | FE80::11 | Communication | N/A |
 
 Lo2 (Design) é removida.
 
-### RT1-St
+#### Restantes equipamentos de Pula
 
-| Interface | IPv4 | Prefix | IPv6 | Description | Gateway |
-|---|---|---|---|---|---|
-| Gig0/1.5 | 172.20.13.225 | /29 | 2001:C:0:6::1/64 | APs VLAN 5 | N/A |
-| Gig0/1.6 | 172.20.13.233 | /29 | 2001:C:0:7::1/64 | Management VLAN 6 | N/A |
-| Gig0/1.30 | 172.20.12.1 | /25 | 2001:C::1/64 | Staff VLAN 30 | N/A |
-| **Gig0/1.40** | **172.20.13.65** | **/26** | **2001:C:0:3::1/64** | **VoIP VLAN 40** | N/A |
-| Gig0/1.50 | 172.20.12.129 | /25 | 2001:C:0:1::1/64 | Wireless-St VLAN 50 | N/A |
-| Gig0/1.60 | 172.20.13.193 | **/27** | 2001:C:0:5::1/64 | Guests-St VLAN 60 | N/A |
-| Gig0/2 | DHCP (ISEP ACADEMY) | - | - | Internet Connection | N/A |
-| Tunnel103 | 10.0.0.6 | /30 | FE80::3:1 (link-local) | Tunnel to RT1-Zg | N/A |
-| Tunnel203 | 10.0.0.10 | /30 | FE80::3:2 (link-local) | Tunnel to RT1-Pl | N/A |
-| Lo0 | 172.20.13.1 | /26 | 2001:C:0:2::1/64 | Multimedia | N/A |
-| Lo2 | 172.20.13.129 | /26 | 2001:C:0:4::1/64 | Communication | N/A |
+| Device | Interface | IPv4 | Prefix | IPv6 | Description | Gateway |
+|---|---|---|---|---|---|---|
+| SW1-Pl | VLAN 6 | 172.20.11.106 | /29 | 2001:B:0:7::2/64 (FE80::2) | Management | 172.20.11.105 |
+| AP1-Pl | Fa1 | 172.20.11.98 | /29 | N/A | APs | 172.20.11.97 |
+| PCC | - | DHCP | - | DHCP / SLAAC | Host com fios (VLAN 30) | 172.20.10.129 |
+
+### Split
+
+#### RT1-St
+
+| Interface | IPv4 | Prefix | IPv6 | Link-local | Description | Gateway |
+|---|---|---|---|---|---|---|
+| Gig0/1.5 | 172.20.13.225 | /29 | 2001:C:0:6::1/64 | FE80::5 | APs VLAN 5 | N/A |
+| Gig0/1.6 | 172.20.13.233 | /29 | 2001:C:0:7::1/64 | FE80::6 | Management VLAN 6 | N/A |
+| Gig0/1.30 | 172.20.12.1 | /25 | 2001:C::1/64 | FE80::30 | Staff VLAN 30 | N/A |
+| **Gig0/1.40** | **172.20.13.65** | **/26** | **2001:C:0:3::1/64** | FE80::40 | **VoIP VLAN 40** | N/A |
+| Gig0/1.50 | 172.20.12.129 | /25 | 2001:C:0:1::1/64 | FE80::50 | Wireless-St VLAN 50 | N/A |
+| Gig0/1.60 | 172.20.13.193 | **/27** | 2001:C:0:5::1/64 | FE80::60 | Guests-St VLAN 60 | N/A |
+| Gig0/2 | DHCP (ISEP ACADEMY) | - | - | - | Internet Connection | N/A |
+| Tunnel103 | 10.0.0.6 | /30 | - | FE80::3:1 | Tunnel to RT1-Zg | N/A |
+| Tunnel203 | 10.0.0.10 | /30 | - | FE80::3:2 | Tunnel to RT1-Pl | N/A |
+| Lo0 | 172.20.13.1 | /26 | 2001:C:0:2::1/64 | FE80::10 | Multimedia | N/A |
+| Lo2 | 172.20.13.129 | /26 | 2001:C:0:4::1/64 | FE80::12 | Communication | N/A |
 
 Lo1 (Design) é removida.
+
+#### Restantes equipamentos de Split
+
+| Device | Interface | IPv4 | Prefix | IPv6 | Description | Gateway |
+|---|---|---|---|---|---|---|
+| SW1-St | VLAN 6 | 172.20.13.234 | /29 | 2001:C:0:7::2/64 (FE80::2) | Management | 172.20.13.233 |
+| AP1-St | Fa1 | 172.20.13.226 | /29 | N/A | APs | 172.20.13.225 |
+| PCD | - | DHCP | - | DHCP / SLAAC | Host com fios (VLAN 30) | 172.20.12.1 |
+
+### Resumo dos link-locals dos routers (sem duplicados)
+
+| Router | Interface | Link-local |
+|---|---|---|
+| RT1-Zg | Gig0/0 | FE80::1:1 |
+| RT1-Zg | Tunnel102 | FE80::1:2 |
+| RT1-Zg | Tunnel103 | FE80::1:3 |
+| RT1-Zg | Gig0/1 | FE80::1:4 |
+| RT1-Pl | Tunnel102 | FE80::2:1 |
+| RT1-Pl | Tunnel203 | FE80::2:3 |
+| RT1-St | Tunnel103 | FE80::3:1 |
+| RT1-St | Tunnel203 | FE80::3:2 |
 
 ## Step 3: Nova rede de voz (VLAN 40 VoIP)
 
@@ -157,6 +299,9 @@ interface GigabitEthernet0/2
 !
 no interface GigabitEthernet0/2.102
 no interface GigabitEthernet0/2.103
+!
+interface GigabitEthernet0/0
+ ipv6 address FE80::1:1 link-local
 !
 interface GigabitEthernet0/1
  ipv6 address FE80::1:4 link-local
@@ -202,6 +347,7 @@ interface GigabitEthernet0/1.40
  encapsulation dot1Q 40
  ip address 172.20.11.65 255.255.255.224
  ipv6 address 2001:B:0:5::1/64
+ ipv6 address FE80::40 link-local
 ```
 
 ### RT1-St
@@ -234,6 +380,7 @@ interface GigabitEthernet0/1.40
  encapsulation dot1Q 40
  ip address 172.20.13.65 255.255.255.192
  ipv6 address 2001:C:0:3::1/64
+ ipv6 address FE80::40 link-local
 ```
 
 ### SW1-Pl e SW1-St
@@ -242,7 +389,7 @@ interface GigabitEthernet0/1.40
 vlan 40
  name VoIP
 !
-interface GigabitEthernet0/1
+interface FastEthernet0/1
  switchport trunk allowed vlan add 40
 !
 interface FastEthernet0/X
@@ -252,9 +399,50 @@ interface FastEthernet0/X
  switchport voice vlan 40
 ```
 
-Troca `Gig0/1` pela porta de trunk para o router e `Fa0/X` pela porta onde está ligado o IP phone. A VLAN 30 (Staff) é a VLAN de dados do PC ligado atrás do phone.
+Nos SW1-Pl e SW1-St o trunk para o router é a `Fa0/1` (como no CCNA2). Troca `Fa0/X` pela porta onde está ligado o IP phone. A VLAN 30 (Staff) é a VLAN de dados do PC ligado atrás do phone.
+
+## Rotas estáticas ajustadas aos túneis
+
+As rotas IPv4 mantêm-se (os next-hops 10.0.0.x são os mesmos, agora nos túneis). As rotas IPv6 deixam de poder usar as subinterfaces e os link-locals antigos: passam a sair pelos `Tunnel` e a apontar para os link-locals novos.
+
+| Router | Destino | Primária | Backup (AD 200) |
+|---|---|---|---|
+| RT1-Zg | 2001:B::/61 (Pula) | Tunnel102 FE80::2:1 | Tunnel103 FE80::3:1 |
+| RT1-Zg | 2001:C::/61 (Split) | Tunnel103 FE80::3:1 | Tunnel102 FE80::2:1 |
+| RT1-Pl | 2001:A::/61 (Zagreb) | Tunnel102 FE80::1:2 | Tunnel203 FE80::3:2 |
+| RT1-Pl | 2001:C::/61 (Split) | Tunnel203 FE80::3:2 | Tunnel102 FE80::1:2 |
+| RT1-St | 2001:A::/61 (Zagreb) | Tunnel103 FE80::1:3 | Tunnel203 FE80::2:3 |
+| RT1-St | 2001:B::/61 (Pula) | Tunnel203 FE80::2:3 | Tunnel103 FE80::1:3 |
+
+Exemplo (RT1-Zg):
+
+```
+ipv6 route 2001:B::/61 Tunnel102 FE80::2:1
+ipv6 route 2001:B::/61 Tunnel103 FE80::3:1 200
+ipv6 route 2001:C::/61 Tunnel103 FE80::3:1
+ipv6 route 2001:C::/61 Tunnel102 FE80::2:1 200
+```
+
+Como o RT1-Zg passou a ter `FE80::1:1` e `FE80::1:4` nas portas para os MLS, as rotas por defeito IPv6 dos MLS têm de apontar para esses valores (nos ficheiros do CCNA2 estavam `FE80::1` e `FE80::2`):
+
+```
+! MLS1-Zg
+no ipv6 route ::/0 GigabitEthernet1/0/1 FE80::1
+ipv6 route ::/0 GigabitEthernet1/0/1 FE80::1:1
+
+! MLS2-Zg
+no ipv6 route ::/0 FastEthernet0/1 FE80::2
+ipv6 route ::/0 FastEthernet0/1 FE80::1:4
+```
+
+E, no RT1-Zg, as rotas IPv6 para os MLS (`FE80::11` e `FE80::22`) não mudam.
 
 ## Notas
 
 - As interfaces Tunnel só ficam `up/up` depois de configurares `tunnel source` e `tunnel destination` na Parte 4.
 - Como o endereço da Gig0/2 vem por DHCP, o `tunnel source` e o `crypto map` devem usar a interface `GigabitEthernet0/2`, e o ACL do crypto usa `permit gre host <ip local> host <ip remoto>` com os IPs que o DHCP atribuir.
+- **Pendente por causa da VLAN 40 em Pula e Split:**
+  - criar pools DHCPv4 e DHCPv6 de VoIP em RT1-Pl (172.20.11.64/27, gw 172.20.11.65) e RT1-St (172.20.13.64/26, gw 172.20.13.65), com `ipv6 dhcp server` e as flags `nd` na `Gig0/1.40`;
+  - acrescentar `40` ao `ip dhcp snooping vlan` dos SW1-Pl e SW1-St;
+  - atualizar os pools que apontavam para a rede Design, se existirem.
+- No RT1-Pl e RT1-St os nomes `Gig0/1` (LAN) e `Gig0/2` (Internet) seguem este documento. Nos ficheiros do CCNA2 para o 4221 a LAN era `Gi0/0/1`: usa o mesmo nome que tens fisicamente.
