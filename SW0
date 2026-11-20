@@ -1,0 +1,125 @@
+! SW0 (switch de transito entre RT1-Zg, RT1-Pl e RT1-St) - 2960
+
+! ---- Parte 2: limpar e reiniciar (responder [confirm] com Enter) ----
+enable
+erase startup-config
+delete flash:vlan.dat
+reload
+! ---- Parte 2 (cont.): SDM com IPv6 (2960/3560/3750). Em 3650/IOS-XE o comando nao existe: saltar ----
+enable
+show sdm prefer
+configure terminal
+sdm prefer dual-ipv4-and-ipv6 default
+end
+copy running-config startup-config
+reload
+! (apos o reload continuar abaixo)
+! ---- Parte 3: configuracao inicial ----
+enable
+configure terminal
+no ip domain-lookup
+hostname SW0
+ip domain-name isepacademy.ccna.itn.com
+security passwords min-length 10
+service password-encryption
+enable secret classclass
+username cisco secret classclass
+crypto key generate rsa modulus 2048
+ip ssh version 2
+line console 0
+ password classclass
+ login
+exit
+line vty 0 15
+ transport input ssh
+ login local
+ exec-timeout 0 30
+exit
+login block-for 300 attempts 3 within 120
+banner motd #
+AVISO: Acesso restrito a pessoal autorizado. Todas as ligacoes sao monitorizadas e registadas.
+#
+ip host RT1-Zg 172.20.7.97
+ip host RT1-Pl 172.20.11.105
+ip host RT1-St 172.20.13.233
+ip host DHCP-SRV 172.20.7.36
+ip host MLS1-Zg 172.20.7.1
+ip host MLS2-Zg 172.20.7.2
+ip host SW1-Zg 172.20.7.4
+ip host SW2-Zg 172.20.7.5
+ip host SW1-Pl 172.20.11.106
+ip host SW1-St 172.20.13.234
+end
+copy running-config startup-config
+! ---- Parte 5: VLANs e trunks ----
+enable
+configure terminal
+vlan 5
+ name APs
+vlan 6
+ name MANAGEMENT
+vlan 7
+ name NATIVE
+vlan 10
+ name SERVERS
+vlan 20
+ name ADMINISTRATION
+vlan 30
+ name STAFF
+vlan 40
+ name VOIP
+vlan 50
+ name WIRELESS
+vlan 60
+ name GUESTS
+vlan 99
+ name BLACKHOLE
+exit
+vlan 102
+ name Zagreb-Pula
+vlan 103
+ name Zagreb-Split
+vlan 203
+ name Pula-Split
+exit
+spanning-tree mode rapid-pvst
+interface FastEthernet0/1
+ description Trunk to RT1-Zg
+ switchport mode trunk
+ switchport trunk native vlan 7
+ switchport trunk allowed vlan 102,103
+ switchport nonegotiate
+ no shutdown
+exit
+interface FastEthernet0/2
+ description Trunk to RT1-Pl
+ switchport mode trunk
+ switchport trunk native vlan 7
+ switchport trunk allowed vlan 102,203
+ switchport nonegotiate
+ no shutdown
+exit
+interface FastEthernet0/3
+ description Trunk to RT1-St
+ switchport mode trunk
+ switchport trunk native vlan 7
+ switchport trunk allowed vlan 103,203
+ switchport nonegotiate
+ no shutdown
+exit
+interface range FastEthernet0/4 - 24
+ description Unused
+ switchport mode access
+ switchport access vlan 99
+ switchport nonegotiate
+ shutdown
+exit
+interface range GigabitEthernet0/1 - 2
+ description Unused
+ switchport mode access
+ switchport access vlan 99
+ switchport nonegotiate
+ shutdown
+exit
+end
+copy running-config startup-config
