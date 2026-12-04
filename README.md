@@ -446,3 +446,241 @@ E, no RT1-Zg, as rotas IPv6 para os MLS (`FE80::11` e `FE80::22`) não mudam.
   - acrescentar `40` ao `ip dhcp snooping vlan` dos SW1-Pl e SW1-St;
   - atualizar os pools que apontavam para a rede Design, se existirem.
 - No RT1-Pl e RT1-St os nomes `Gig0/1` (LAN) e `Gig0/2` (Internet) seguem este documento. Nos ficheiros do CCNA2 para o 4221 a LAN era `Gi0/0/1`: usa o mesmo nome que tens fisicamente.
+
+
+---
+
+# Parte 4: Configure and Verify IPsec VPN Tunnels
+
+Esta secção configura os três túneis GRE protegidos por IPsec entre Zagreb, Pula e Split. Os endereços `10.0.0.x` são os endereços internos das interfaces Tunnel; os endereços públicos usados como peers são atribuídos por DHCP na `GigabitEthernet0/2`.
+
+## Antes de configurar
+
+Em cada router, executar:
+
+```cisco
+show ip interface brief
+```
+
+Anotar o endereço IPv4 de `GigabitEthernet0/2`:
+
+| Placeholder | Router | Utilização |
+|---|---|---|
+| `<IP_PUBLICO_ZAGREB>` | RT1-Zg | Peer público de Zagreb |
+| `<IP_PUBLICO_PULA>` | RT1-Pl | Peer público de Pula |
+| `<IP_PUBLICO_SPLIT>` | RT1-St | Peer público de Split |
+
+Substituir todos os placeholders pelos endereços realmente atribuídos por DHCP. Não usar os endereços `10.0.0.x` nesta substituição.
+
+## RT1-Zg — Zagreb
+
+```cisco
+enable
+configure terminal
+
+crypto isakmp policy 100
+ encr aes 128
+ authentication pre-share
+ group 5
+exit
+
+crypto isakmp key z4gr3bPvl4 address <IP_PUBLICO_PULA>
+crypto isakmp key z4gr3b$pl1t address <IP_PUBLICO_SPLIT>
+
+crypto ipsec transform-set TSET esp-aes 128 esp-sha-hmac
+
+crypto map CROATIA 10 ipsec-isakmp
+ set peer <IP_PUBLICO_PULA>
+ set transform-set TSET
+ match address VPN-ZG-PL
+exit
+
+crypto map CROATIA 20 ipsec-isakmp
+ set peer <IP_PUBLICO_SPLIT>
+ set transform-set TSET
+ match address VPN-ZG-ST
+exit
+
+ip access-list extended VPN-ZG-PL
+ permit gre host <IP_PUBLICO_ZAGREB> host <IP_PUBLICO_PULA>
+exit
+
+ip access-list extended VPN-ZG-ST
+ permit gre host <IP_PUBLICO_ZAGREB> host <IP_PUBLICO_SPLIT>
+exit
+
+interface Tunnel102
+ description Tunnel to RT1-Pl
+ ip address 10.0.0.1 255.255.255.252
+ tunnel source GigabitEthernet0/2
+ tunnel destination <IP_PUBLICO_PULA>
+ no shutdown
+exit
+
+interface Tunnel103
+ description Tunnel to RT1-St
+ ip address 10.0.0.5 255.255.255.252
+ tunnel source GigabitEthernet0/2
+ tunnel destination <IP_PUBLICO_SPLIT>
+ no shutdown
+exit
+
+interface GigabitEthernet0/2
+ crypto map CROATIA
+ no shutdown
+exit
+
+end
+write memory
+```
+
+## RT1-Pl — Pula
+
+```cisco
+enable
+configure terminal
+
+crypto isakmp policy 100
+ encr aes 128
+ authentication pre-share
+ group 5
+exit
+
+crypto isakmp key z4gr3bPvl4 address <IP_PUBLICO_ZAGREB>
+crypto isakmp key Pvl4$pl1t address <IP_PUBLICO_SPLIT>
+
+crypto ipsec transform-set TSET esp-aes 128 esp-sha-hmac
+
+crypto map CROATIA 10 ipsec-isakmp
+ set peer <IP_PUBLICO_ZAGREB>
+ set transform-set TSET
+ match address VPN-PL-ZG
+exit
+
+crypto map CROATIA 20 ipsec-isakmp
+ set peer <IP_PUBLICO_SPLIT>
+ set transform-set TSET
+ match address VPN-PL-ST
+exit
+
+ip access-list extended VPN-PL-ZG
+ permit gre host <IP_PUBLICO_PULA> host <IP_PUBLICO_ZAGREB>
+exit
+
+ip access-list extended VPN-PL-ST
+ permit gre host <IP_PUBLICO_PULA> host <IP_PUBLICO_SPLIT>
+exit
+
+interface Tunnel102
+ description Tunnel to RT1-Zg
+ ip address 10.0.0.2 255.255.255.252
+ tunnel source GigabitEthernet0/2
+ tunnel destination <IP_PUBLICO_ZAGREB>
+ no shutdown
+exit
+
+interface Tunnel203
+ description Tunnel to RT1-St
+ ip address 10.0.0.9 255.255.255.252
+ tunnel source GigabitEthernet0/2
+ tunnel destination <IP_PUBLICO_SPLIT>
+ no shutdown
+exit
+
+interface GigabitEthernet0/2
+ crypto map CROATIA
+ no shutdown
+exit
+
+end
+write memory
+```
+
+## RT1-St — Split
+
+```cisco
+enable
+configure terminal
+
+crypto isakmp policy 100
+ encr aes 128
+ authentication pre-share
+ group 5
+exit
+
+crypto isakmp key z4gr3b$pl1t address <IP_PUBLICO_ZAGREB>
+crypto isakmp key Pvl4$pl1t address <IP_PUBLICO_PULA>
+
+crypto ipsec transform-set TSET esp-aes 128 esp-sha-hmac
+
+crypto map CROATIA 10 ipsec-isakmp
+ set peer <IP_PUBLICO_ZAGREB>
+ set transform-set TSET
+ match address VPN-ST-ZG
+exit
+
+crypto map CROATIA 20 ipsec-isakmp
+ set peer <IP_PUBLICO_PULA>
+ set transform-set TSET
+ match address VPN-ST-PL
+exit
+
+ip access-list extended VPN-ST-ZG
+ permit gre host <IP_PUBLICO_SPLIT> host <IP_PUBLICO_ZAGREB>
+exit
+
+ip access-list extended VPN-ST-PL
+ permit gre host <IP_PUBLICO_SPLIT> host <IP_PUBLICO_PULA>
+exit
+
+interface Tunnel103
+ description Tunnel to RT1-Zg
+ ip address 10.0.0.6 255.255.255.252
+ tunnel source GigabitEthernet0/2
+ tunnel destination <IP_PUBLICO_ZAGREB>
+ no shutdown
+exit
+
+interface Tunnel203
+ description Tunnel to RT1-Pl
+ ip address 10.0.0.10 255.255.255.252
+ tunnel source GigabitEthernet0/2
+ tunnel destination <IP_PUBLICO_PULA>
+ no shutdown
+exit
+
+interface GigabitEthernet0/2
+ crypto map CROATIA
+ no shutdown
+exit
+
+end
+write memory
+```
+
+## Verificação
+
+Depois de configurar os três routers, verificar:
+
+```cisco
+show crypto isakmp policy
+show crypto isakmp sa
+show crypto ipsec sa
+show interface tunnel 102
+show interface tunnel 103
+show interface tunnel 203
+show ip interface brief
+```
+
+Os túneis devem corresponder ao plano de endereçamento da Parte 3:
+
+| Ligação | Router | Interface | IPv4 |
+|---|---|---|---|
+| Zagreb–Pula | RT1-Zg | Tunnel102 | 10.0.0.1/30 |
+| Zagreb–Pula | RT1-Pl | Tunnel102 | 10.0.0.2/30 |
+| Zagreb–Split | RT1-Zg | Tunnel103 | 10.0.0.5/30 |
+| Zagreb–Split | RT1-St | Tunnel103 | 10.0.0.6/30 |
+| Pula–Split | RT1-Pl | Tunnel203 | 10.0.0.9/30 |
+| Pula–Split | RT1-St | Tunnel203 | 10.0.0.10/30 |
+
+**Nota:** esta configuração segue os nomes das interfaces Tunnel, os endereços internos e a interface WAN definidos neste README. Confirma no enunciado da Parte 4 os parâmetros criptográficos e as chaves pré-partilhadas antes da configuração final. Os IPs públicos não podem ser preenchidos antecipadamente porque são atribuídos por DHCP.
