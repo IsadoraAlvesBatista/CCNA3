@@ -14,7 +14,8 @@ Continuação do CCNA2 (SRWE). As bases de configuração são os ficheiros por 
    - [Comandos](#comandos)
    - [Rotas estáticas ajustadas aos túneis](#rotas-estáticas-ajustadas-aos-túneis)
    - [Notas](#notas)
-
+5. [Parte 4: Configure and Verify IPsec VPN Tunnels](#parte-4-configure-and-verify-ipsec-vpn-tunnels)
+6. [Parte 5: Configure Routing](#parte-5-configure-routing)
 ---
 
 ## Visão geral
