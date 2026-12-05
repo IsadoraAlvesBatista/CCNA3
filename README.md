@@ -686,27 +686,28 @@ Os túneis devem corresponder ao plano de endereçamento da Parte 3:
 
 **Nota:** esta configuração segue os nomes das interfaces Tunnel, os endereços internos e a interface WAN definidos neste README. Confirma no enunciado da Parte 4 os parâmetros criptográficos e as chaves pré-partilhadas antes da configuração final. Os IPs públicos não podem ser preenchidos antecipadamente porque são atribuídos por DHCP.
 
-Parte 5: Configure Routing
+## Parte 5: Configure Routing
 
-Nesta parte, será configurado o protocolo OSPF (Open Shortest Path First) para permitir o encaminhamento dinâmico entre as três localizações: Zagreb, Pula e Split.
+Nesta parte, será configurado o protocolo **OSPF (Open Shortest Path First)** para permitir o encaminhamento dinâmico entre as três localizações: Zagreb, Pula e Split.
 
-Será utilizado o processo OSPF 100, com todas as redes na Area 0 (backbone).
+Será utilizado o processo OSPF **100**, com todas as redes na **Area 0 (backbone)**.
 
 Os routers RT1-Zg, RT1-Pl e RT1-St estabelecem adjacências OSPF através dos túneis GRE/IPsec configurados na Parte 4.
 
 Em Zagreb, os multilayer switches MLS1-Zg e MLS2-Zg também participam no OSPF, permitindo anunciar as VLANs e as redes internas.
 
-RT1-Zg — Zagreb
-cisco
+### RT1-Zg — Zagreb
+
+```cisco
 enable
 configure terminal
 
 ip route 0.0.0.0 0.0.0.0 dhcp
-!
+
 interface range Tunnel102 , Tunnel103
  ip ospf network point-to-point
 exit
-!
+
 router ospf 100
  router-id 1.1.1.1
  default-information originate
@@ -723,9 +724,11 @@ exit
 
 end
 write memory
+```
 
-MLS1-Zg — Zagreb
-cisco
+### MLS1-Zg — Zagreb
+
+```cisco
 enable
 configure terminal
 
@@ -746,9 +749,11 @@ exit
 
 end
 write memory
+```
 
-MLS2-Zg — Zagreb
-cisco
+### MLS2-Zg — Zagreb
+
+```cisco
 enable
 configure terminal
 
@@ -769,18 +774,20 @@ exit
 
 end
 write memory
+```
 
-RT1-Pl — Pula
-cisco
+### RT1-Pl — Pula
+
+```cisco
 enable
 configure terminal
 
 ip route 0.0.0.0 0.0.0.0 dhcp
-!
+
 interface range Tunnel102 , Tunnel203
  ip ospf network point-to-point
 exit
-!
+
 router ospf 100
  router-id 2.2.2.1
  default-information originate
@@ -801,18 +808,20 @@ exit
 
 end
 write memory
+```
 
-RT1-St — Split
-cisco
+### RT1-St — Split
+
+```cisco
 enable
 configure terminal
 
 ip route 0.0.0.0 0.0.0.0 dhcp
-!
+
 interface range Tunnel103 , Tunnel203
  ip ospf network point-to-point
 exit
-!
+
 router ospf 100
  router-id 3.3.3.1
  default-information originate
@@ -833,29 +842,35 @@ exit
 
 end
 write memory
+```
 
-Verificação
+### Verificação
 
 Depois de configurar todos os equipamentos, executar os seguintes comandos para verificar o funcionamento do OSPF e das rotas aprendidas.
 
-Nos routers e multilayer switches
-cisco
+#### Nos routers e multilayer switches
+
+```cisco
 show ip ospf neighbor
 show ip ospf interface brief
 show ip route ospf
 show ip route
+```
 
-Verificar a rota por defeito
-cisco
+#### Verificar a rota por defeito
+
+```cisco
 show ip route 0.0.0.0
+```
 
-Resultados esperados
-Os três routers devem estabelecer adjacências OSPF através dos túneis.
-RT1-Zg deve ter vizinhos OSPF em Tunnel102 e Tunnel103.
-RT1-Pl deve ter vizinhos OSPF em Tunnel102 e Tunnel203.
-RT1-St deve ter vizinhos OSPF em Tunnel103 e Tunnel203.
-MLS1-Zg e MLS2-Zg devem estabelecer adjacência OSPF com RT1-Zg.
-As redes de Zagreb, Pula e Split devem aparecer nas tabelas de routing dos equipamentos através de OSPF.
-A rota por defeito deve ser aprendida através de OSPF nos equipamentos que não têm ligação direta à Internet.
+### Resultados esperados
 
-Nota: O comando default-information originate só anuncia a rota por defeito se esta existir na tabela de routing do router. Confirma que a interface GigabitEthernet0/2 recebeu um endereço DHCP e que a rota por defeito foi instalada corretamente.
+- Os três routers devem estabelecer adjacências OSPF através dos túneis.
+- RT1-Zg deve ter vizinhos OSPF em Tunnel102 e Tunnel103.
+- RT1-Pl deve ter vizinhos OSPF em Tunnel102 e Tunnel203.
+- RT1-St deve ter vizinhos OSPF em Tunnel103 e Tunnel203.
+- MLS1-Zg e MLS2-Zg devem estabelecer adjacência OSPF com RT1-Zg.
+- As redes de Zagreb, Pula e Split devem aparecer nas tabelas de routing dos equipamentos através de OSPF.
+- A rota por defeito deve ser aprendida através de OSPF nos equipamentos que não têm ligação direta à Internet.
+
+**Nota:** O comando `default-information originate` só anuncia a rota por defeito se esta existir na tabela de routing do router. Confirma que a interface GigabitEthernet0/2 recebeu um endereço DHCP e que a rota por defeito foi instalada corretamente.
