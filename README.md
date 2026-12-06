@@ -16,6 +16,7 @@ Continuação do CCNA2 (SRWE). As bases de configuração são os ficheiros por 
    - [Notas](#notas)
 5. [Parte 4: Configure and Verify IPsec VPN Tunnels](#parte-4-configure-and-verify-ipsec-vpn-tunnels)
 6. [Parte 5: Configure Routing](#parte-5-configure-routing)
+8. [Parte 8: Implement NTP](#parte-8-implement-ntp) 
 ---
 
 ## Visão geral
@@ -874,3 +875,68 @@ show ip route 0.0.0.0
 - A rota por defeito deve ser aprendida através de OSPF nos equipamentos que não têm ligação direta à Internet.
 
 **Nota:** O comando `default-information originate` só anuncia a rota por defeito se esta existir na tabela de routing do router. Confirma que a interface GigabitEthernet0/2 recebeu um endereço DHCP e que a rota por defeito foi instalada corretamente.
+
+## Parte 8: Implement NTP
+
+Nesta parte, será configurado o protocolo **NTP (Network Time Protocol)** para garantir que todos os equipamentos da rede têm a data e a hora sincronizadas.
+
+O router **RT1-Zg** sincroniza com um servidor NTP externo e atua como servidor NTP interno (`172.20.7.97`) para todos os restantes equipamentos de Zagreb, Pula e Split.
+
+Como `no ip domain-lookup` está ativo nos equipamentos, utiliza-se o endereço IP direto do servidor NTP externo (ex.: `162.159.200.1` — Cloudflare, ou `216.239.35.0` — Google).
+
+### RT1-Zg — Zagreb (Servidor NTP interno)
+
+```cisco
+enable
+configure terminal
+
+clock timezone WET 0
+clock summer-time WEST recurring last Sun Mar 1:00 last Sun Oct 2:00
+
+ntp server 162.159.200.1
+ntp master 5
+ntp update-calendar
+
+end
+write memory
+```
+
+### Restantes equipamentos Cisco IOS (MLS1-Zg, MLS2-Zg, SW1-Zg, SW2-Zg, DHCP-SRV, RT1-Pl, SW1-Pl, RT1-St, SW1-St)
+
+```cisco
+enable
+configure terminal
+
+clock timezone WET 0
+clock summer-time WEST recurring last Sun Mar 1:00 last Sun Oct 2:00
+
+ntp server 172.20.7.97
+
+end
+write memory
+```
+
+### WLC1-Zg (CLI)
+
+```cisco
+config time ntp server 1 172.20.7.97
+save config
+```
+
+*(Alternativa na GUI da WLC: **Controller > NTP > Server > New** e adicionar `172.20.7.97`.)*
+
+### Verificação
+
+Depois de configurar todos os equipamentos, aguardar 1 a 2 minutos pela sincronização e executar:
+
+```cisco
+show ntp status
+show ntp associations
+show clock
+```
+
+### Resultados esperados
+
+- No **RT1-Zg**, `show ntp status` indica `Clock is synchronized` e `show ntp associations` mostra o servidor externo com `*` (sincronizado).
+- Nos restantes routers, switches e `DHCP-SRV`, `show ntp status` indica `Clock is synchronized` e `show ntp associations` mostra `172.20.7.97` com `*`.
+- O comando `show clock` devolve a hora atual correta com fuso horário `WET` (ou `WEST` no horário de verão) em todos os equipamentos.
