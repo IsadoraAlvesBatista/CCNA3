@@ -4,6 +4,7 @@
 enable
 erase startup-config
 reload
+
 ! ---- Parte 3: configuracao inicial ----
 enable
 configure terminal
@@ -41,16 +42,19 @@ ip host SW1-Pl 172.20.11.106
 ip host SW1-St 172.20.13.234
 end
 copy running-config startup-config
+
 ! ---- Parte 6: interfaces ----
 enable
 configure terminal
 ipv6 unicast-routing
-interface GigabitEthernet0/0/1
+
+interface GigabitEthernet0/0
  description Trunk to SW1-Pl
  no ip address
  no shutdown
 exit
-interface GigabitEthernet0/0/1.5
+
+interface GigabitEthernet0/0.5
  description APs (Pula)
  encapsulation dot1Q 5
  ip address 172.20.11.97 255.255.255.248
@@ -58,7 +62,8 @@ interface GigabitEthernet0/0/1.5
  ipv6 address FE80::5 link-local
  no shutdown
 exit
-interface GigabitEthernet0/0/1.6
+
+interface GigabitEthernet0/0.6
  description Management (Pula)
  encapsulation dot1Q 6
  ip address 172.20.11.105 255.255.255.248
@@ -66,7 +71,8 @@ interface GigabitEthernet0/0/1.6
  ipv6 address FE80::6 link-local
  no shutdown
 exit
-interface GigabitEthernet0/0/1.30
+
+interface GigabitEthernet0/0.30
  description Staff (Pula)
  encapsulation dot1Q 30
  ip address 172.20.10.129 255.255.255.128
@@ -74,7 +80,8 @@ interface GigabitEthernet0/0/1.30
  ipv6 address FE80::30 link-local
  no shutdown
 exit
-interface GigabitEthernet0/0/1.50
+
+interface GigabitEthernet0/0.50
  description Wireless-Pl
  encapsulation dot1Q 50
  ip address 172.20.9.1 255.255.255.0
@@ -82,7 +89,8 @@ interface GigabitEthernet0/0/1.50
  ipv6 address FE80::50 link-local
  no shutdown
 exit
-interface GigabitEthernet0/0/1.60
+
+interface GigabitEthernet0/0.60
  description Guests-Pl
  encapsulation dot1Q 60
  ip address 172.20.11.1 255.255.255.192
@@ -90,37 +98,43 @@ interface GigabitEthernet0/0/1.60
  ipv6 address FE80::60 link-local
  no shutdown
 exit
-interface GigabitEthernet0/0/2
+
+interface GigabitEthernet0/1
  description Trunk to SW0 (Inter-router WAN)
  no ip address
  no shutdown
 exit
-interface GigabitEthernet0/0/2.102
+
+interface GigabitEthernet0/1.102
  description Connection to RT1-Zg
  encapsulation dot1Q 102
  ip address 10.0.0.2 255.255.255.252
  ipv6 address FE80::102:2 link-local
  no shutdown
 exit
-interface GigabitEthernet0/0/2.203
+
+interface GigabitEthernet0/1.203
  description Connection to RT1-St
  encapsulation dot1Q 203
  ip address 10.0.0.9 255.255.255.252
  ipv6 address FE80::203:1 link-local
  no shutdown
 exit
+
 interface Loopback0
  description Engineering (LAN simulada)
  ip address 172.20.8.1 255.255.255.0
  ipv6 address 2001:B::1/64
  ipv6 address FE80::10 link-local
 exit
+
 interface Loopback1
  description Communication (LAN simulada)
  ip address 172.20.10.1 255.255.255.128
  ipv6 address 2001:B:0:2::1/64
  ipv6 address FE80::11 link-local
 exit
+
 interface Loopback2
  description Design (LAN simulada)
  ip address 172.20.11.65 255.255.255.224
@@ -132,50 +146,59 @@ exit
 ip dhcp excluded-address 172.20.10.129
 ip dhcp excluded-address 172.20.9.1
 ip dhcp excluded-address 172.20.11.1
+
 ip dhcp pool STAFF-PL
  network 172.20.10.128 255.255.255.128
  default-router 172.20.10.129
  dns-server 8.8.8.8
  domain-name isepacademy.ccna.itn.com
 exit
+
 ip dhcp pool WIRELESS-PL
  network 172.20.9.0 255.255.255.0
  default-router 172.20.9.1
  dns-server 8.8.8.8
  domain-name isepacademy.ccna.itn.com
 exit
+
 ip dhcp pool GUESTS-PL
  network 172.20.11.0 255.255.255.192
  default-router 172.20.11.1
  dns-server 8.8.8.8
  domain-name isepacademy.ccna.itn.com
 exit
+
 ipv6 dhcp pool STAFF-PL-V6
  address prefix 2001:B:0:3::/64
  dns-server 2001:4860:4860::8888
  domain-name isepacademy.ccna.itn.com
 exit
+
 ipv6 dhcp pool WIRELESS-PL-V6
  address prefix 2001:B:0:1::/64
  dns-server 2001:4860:4860::8888
  domain-name isepacademy.ccna.itn.com
 exit
+
 ipv6 dhcp pool GUESTS-PL-V6
  address prefix 2001:B:0:4::/64
  dns-server 2001:4860:4860::8888
  domain-name isepacademy.ccna.itn.com
 exit
-interface GigabitEthernet0/0/1.30
+
+interface GigabitEthernet0/0.30
  ipv6 dhcp server STAFF-PL-V6
  ipv6 nd managed-config-flag
  ipv6 nd other-config-flag
 exit
-interface GigabitEthernet0/0/1.50
+
+interface GigabitEthernet0/0.50
  ipv6 dhcp server WIRELESS-PL-V6
  ipv6 nd managed-config-flag
  ipv6 nd other-config-flag
 exit
-interface GigabitEthernet0/0/1.60
+
+interface GigabitEthernet0/0.60
  ipv6 dhcp server GUESTS-PL-V6
  ipv6 nd managed-config-flag
  ipv6 nd other-config-flag
@@ -186,9 +209,11 @@ ip route 172.20.0.0 255.255.248.0 10.0.0.1
 ip route 172.20.0.0 255.255.248.0 10.0.0.10 200
 ip route 172.20.12.0 255.255.254.0 10.0.0.10
 ip route 172.20.12.0 255.255.254.0 10.0.0.1 200
-ipv6 route 2001:A::/61 GigabitEthernet0/0/2.102 FE80::102:1
-ipv6 route 2001:A::/61 GigabitEthernet0/0/2.203 FE80::203:3 200
-ipv6 route 2001:C::/61 GigabitEthernet0/0/2.203 FE80::203:3
-ipv6 route 2001:C::/61 GigabitEthernet0/0/2.102 FE80::102:1 200
+
+ipv6 route 2001:A::/61 GigabitEthernet0/1.102 FE80::102:1
+ipv6 route 2001:A::/61 GigabitEthernet0/1.203 FE80::203:3 200
+ipv6 route 2001:C::/61 GigabitEthernet0/1.203 FE80::203:3
+ipv6 route 2001:C::/61 GigabitEthernet0/1.102 FE80::102:1 200
+
 end
 copy running-config startup-config
