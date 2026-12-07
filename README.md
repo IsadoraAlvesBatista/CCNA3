@@ -8,15 +8,17 @@ Continuação do CCNA2 (SRWE). As bases de configuração são os ficheiros por 
 2. [VLANs](#vlans)
 3. [Parte 1: Clear Configs and Reload the Equipment](#parte-1-clear-configs-and-reload-the-equipment)
 4. [Parte 3: Change Interface Configuration](#parte-3-change-interface-configuration-2-pontos)
-   - [Step 1: Subnetting](#step-1-subnetting)
-   - [Step 2: Interface addressing](#step-2-interface-addressing)
-   - [Step 3: Nova rede de voz (VLAN 40)](#step-3-nova-rede-de-voz-vlan-40-voip)
-   - [Comandos](#comandos)
-   - [Rotas estáticas ajustadas aos túneis](#rotas-estáticas-ajustadas-aos-túneis)
-   - [Notas](#notas)
+    - [Step 1: Subnetting](#step-1-subnetting)
+    - [Step 2: Interface addressing](#step-2-interface-addressing)
+    - [Step 3: Nova rede de voz (VLAN 40)](#step-3-nova-rede-de-voz-vlan-40-voip)
+    - [Comandos](#comandos)
+    - [Rotas estáticas ajustadas aos túneis](#rotas-estáticas-ajustadas-aos-túneis)
+    - [Notas](#notas)
 5. [Parte 4: Configure and Verify IPsec VPN Tunnels](#parte-4-configure-and-verify-ipsec-vpn-tunnels)
 6. [Parte 5: Configure Routing](#parte-5-configure-routing)
-8. [Parte 8: Implement NTP](#parte-8-implement-ntp) 
+7. [Parte 8: Implement NTP](#parte-8-implement-ntp)
+8. [Parte 9: Implement Syslog and SNMP](#parte-9-implement-syslog-and-snmp)
+9. [Parte 10: Restrict Accesses](#parte-10-restrict-accesses)
 ---
 
 ## Visão geral
@@ -444,9 +446,9 @@ E, no RT1-Zg, as rotas IPv6 para os MLS (`FE80::11` e `FE80::22`) não mudam.
 - As interfaces Tunnel só ficam `up/up` depois de configurares `tunnel source` e `tunnel destination` na Parte 4.
 - Como o endereço da Gig0/2 vem por DHCP, o `tunnel source` e o `crypto map` devem usar a interface `GigabitEthernet0/2`, e o ACL do crypto usa `permit gre host <ip local> host <ip remoto>` com os IPs que o DHCP atribuir.
 - **Pendente por causa da VLAN 40 em Pula e Split:**
-  - criar pools DHCPv4 e DHCPv6 de VoIP em RT1-Pl (172.20.11.64/27, gw 172.20.11.65) e RT1-St (172.20.13.64/26, gw 172.20.13.65), com `ipv6 dhcp server` e as flags `nd` na `Gig0/1.40`;
-  - acrescentar `40` ao `ip dhcp snooping vlan` dos SW1-Pl e SW1-St;
-  - atualizar os pools que apontavam para a rede Design, se existirem.
+    - criar pools DHCPv4 e DHCPv6 de VoIP em RT1-Pl (172.20.11.64/27, gw 172.20.11.65) e RT1-St (172.20.13.64/26, gw 172.20.13.65), com `ipv6 dhcp server` e as flags `nd` na `Gig0/1.40`;
+    - acrescentar `40` ao `ip dhcp snooping vlan` dos SW1-Pl e SW1-St;
+    - atualizar os pools que apontavam para a rede Design, se existirem.
 - No RT1-Pl e RT1-St os nomes `Gig0/1` (LAN) e `Gig0/2` (Internet) seguem este documento. Nos ficheiros do CCNA2 para o 4221 a LAN era `Gi0/0/1`: usa o mesmo nome que tens fisicamente.
 
 
@@ -940,3 +942,567 @@ show clock
 - No **RT1-Zg**, `show ntp status` indica `Clock is synchronized` e `show ntp associations` mostra o servidor externo com `*` (sincronizado).
 - Nos restantes routers, switches e `DHCP-SRV`, `show ntp status` indica `Clock is synchronized` e `show ntp associations` mostra `172.20.7.97` com `*`.
 - O comando `show clock` devolve a hora atual correta com fuso horário `WET` (ou `WEST` no horário de verão) em todos os equipamentos.
+
+---
+
+## Parte 9: Implement Syslog and SNMP
+
+Nesta parte, todos os equipamentos ativos enviam **syslog** (nível *informational*) e respondem a **SNMPv2c** (community `cisco`, só leitura). O destino é o **Server 1**, que corre o **LibreNMS** numa VM.
+
+### Server 1 (Network Monitor Station)
+
+O enunciado não dá o IP do Server 1. Fica na VLAN 10 (Servers) de Zagreb, ao lado do DHCP-SRV:
+
+| Device | Ligação | IPv4 | Prefix | Gateway | DNS |
+|---|---|---|---|---|---|
+| Server 1 (VM LibreNMS) | SW1-Zg Fa0/2 (VLAN 10) | **172.20.7.37** | /27 | 172.20.7.35 (vIP HSRP) | 8.8.8.8 |
+
+> Se usarem outro IP, troquem `172.20.7.37` em **todos** os comandos das Partes 9 e 10.
+
+### Interface de origem por equipamento
+
+O LibreNMS associa cada mensagem de syslog ao equipamento pelo IP de origem. Por isso cada equipamento envia sempre a partir do IP com que foi adicionado ao LibreNMS (os mesmos dos `ip host`).
+
+| Equipamento | Interface de origem | IPv4 | `snmp-server location` |
+|---|---|---|---|
+| RT1-Zg | GigabitEthernet0/0 | 172.20.7.97 | Zagreb |
+| MLS1-Zg | Vlan6 | 172.20.7.1 | Zagreb |
+| MLS2-Zg | Vlan6 | 172.20.7.2 | Zagreb |
+| SW1-Zg | Vlan6 | 172.20.7.4 | Zagreb |
+| SW2-Zg | Vlan6 | 172.20.7.5 | Zagreb |
+| DHCP-SRV | GigabitEthernet0/0 | 172.20.7.36 | Zagreb |
+| WLC1-Zg | management | 172.20.7.6 | Zagreb |
+| RT1-Pl | GigabitEthernet0/1.6 | 172.20.11.105 | Pula |
+| SW1-Pl | Vlan6 | 172.20.11.106 | Pula |
+| RT1-St | GigabitEthernet0/1.6 | 172.20.13.233 | Split |
+| SW1-St | Vlan6 | 172.20.13.234 | Split |
+
+O SW0 deixou de existir no CCNA3 (a ligação entre localizações passou a ser a Internet), por isso não entra.
+
+### Template para todos os equipamentos Cisco IOS
+
+Substituir `<IF_ORIGEM>` e `<LOCAL>` pelos valores da tabela acima.
+
+```cisco
+enable
+configure terminal
+
+! ---- SNMPv2c ----
+snmp-server community cisco RO
+snmp-server location <LOCAL>
+snmp-server contact admin@isepacademy.ccna.itn.com
+snmp-server trap-source <IF_ORIGEM>
+snmp-server host 172.20.7.37 version 2c cisco
+snmp-server enable traps
+snmp-server ifindex persist
+
+! ---- Syslog ----
+service timestamps log datetime msec localtime show-timezone
+logging on
+logging trap informational
+logging source-interface <IF_ORIGEM>
+logging host 172.20.7.37
+
+end
+write memory
+```
+
+> `snmp-server ifindex persist` mantém os índices das interfaces depois de um reload, para os gráficos do LibreNMS não se baralharem. Num 2960 pode não existir: se der erro, ignorar.
+> A ACL que limita o SNMP ao Server 1 é aplicada na **Parte 10c**.
+
+#### Exemplo completo: RT1-Pl
+
+```cisco
+enable
+configure terminal
+snmp-server community cisco RO
+snmp-server location Pula
+snmp-server contact admin@isepacademy.ccna.itn.com
+snmp-server trap-source GigabitEthernet0/1.6
+snmp-server host 172.20.7.37 version 2c cisco
+snmp-server enable traps
+snmp-server ifindex persist
+service timestamps log datetime msec localtime show-timezone
+logging on
+logging trap informational
+logging source-interface GigabitEthernet0/1.6
+logging host 172.20.7.37
+end
+write memory
+```
+
+#### Exemplo completo: SW1-Zg
+
+```cisco
+enable
+configure terminal
+snmp-server community cisco RO
+snmp-server location Zagreb
+snmp-server contact admin@isepacademy.ccna.itn.com
+snmp-server trap-source Vlan6
+snmp-server host 172.20.7.37 version 2c cisco
+snmp-server enable traps
+service timestamps log datetime msec localtime show-timezone
+logging on
+logging trap informational
+logging source-interface Vlan6
+logging host 172.20.7.37
+end
+write memory
+```
+
+### WLC1-Zg (CLI AireOS)
+
+```
+config snmp version v2c enable
+config snmp community delete public
+config snmp community delete private
+config snmp community create cisco
+config snmp community accessmode ro cisco
+config snmp community ipaddr 172.20.7.37 255.255.255.255 cisco
+config snmp community mode enable cisco
+config snmp trapreceiver create LIBRENMS 172.20.7.37
+config logging syslog host 172.20.7.37
+config logging syslog level informational
+config ap syslog host global 172.20.7.37
+save config
+```
+
+> Na GUI: **Management > SNMP > Communities** (apagar `public`/`private`, criar `cisco` Read-Only com IP 172.20.7.37/255.255.255.255) e **Management > Logs > Config** (Syslog Server 172.20.7.37, Syslog Level *Informational*).
+> `config ap syslog host global` faz com que os APs também mandem syslog para o LibreNMS.
+
+### LibreNMS no VirtualBox
+
+1. Descarregar o `.ova` **VirtualBox** da página de releases indicada em https://docs.librenms.org/Installation/Images/ (GitHub `librenms/packer-builds`).
+2. VirtualBox > **File > Import Appliance** > escolher o `.ova`.
+3. Antes de arrancar: **Settings > Network > Adapter 1 > Bridged Adapter**, escolhendo a placa do PC que está ligada ao **SW1-Zg Fa0/2**. Em NAT a VM não fica com um IP na VLAN 10 e os equipamentos não a conseguem alcançar.
+4. Arrancar a VM e entrar com as credenciais da secção *Access/Credentials* da mesma página dos docs.
+5. Pôr IP fixo (Ubuntu, netplan). Confirmar o nome da placa com `ip a`:
+
+```bash
+sudo nano /etc/netplan/01-netcfg.yaml
+```
+
+```yaml
+network:
+  version: 2
+  ethernets:
+    enp0s3:
+      dhcp4: no
+      addresses: [172.20.7.37/27]
+      routes:
+        - to: default
+          via: 172.20.7.35
+      nameservers:
+        addresses: [8.8.8.8]
+```
+
+```bash
+sudo netplan apply
+ping 172.20.7.35
+ping 172.20.11.105
+```
+
+6. Pôr o fuso horário igual ao dos equipamentos (senão as horas dos syslogs ficam desfasadas):
+
+```bash
+sudo timedatectl set-timezone Europe/Lisbon
+```
+
+7. Abrir no browser `http://172.20.7.37` e fazer login.
+
+#### Adicionar os equipamentos ao LibreNMS
+
+Pela GUI: **Devices > Add Device** > Hostname = IP da tabela, SNMP Version = v2c, Community = `cisco`.
+
+Ou pela CLI da VM, todos de uma vez:
+
+```bash
+for ip in 172.20.7.97 172.20.7.1 172.20.7.2 172.20.7.4 172.20.7.5 172.20.7.36 172.20.7.6 \
+          172.20.11.105 172.20.11.106 172.20.13.233 172.20.13.234; do
+  sudo -u librenms lnms device:add --v2c -c cisco $ip
+done
+```
+
+> O LibreNMS faz ping antes de adicionar o equipamento. Se falhar, o problema está no routing ou no SNMP, não no LibreNMS.
+
+#### Syslog no LibreNMS
+
+A imagem oficial já vem com o syslog ativo. Confirmar:
+
+```bash
+cat /etc/syslog-ng/conf.d/librenms.conf
+sudo ss -ulnp | grep 514
+sudo -u librenms lnms config:get enable_syslog
+```
+
+Se o ficheiro não existir ou `enable_syslog` estiver `false`, seguir https://docs.librenms.org/Extensions/Syslog/ (secção syslog-ng):
+
+```bash
+sudo nano /etc/syslog-ng/conf.d/librenms.conf
+```
+
+```
+source s_net {
+        tcp(port(514) flags(syslog-protocol));
+        udp(port(514) flags(syslog-protocol));
+};
+
+destination d_librenms {
+        program("/opt/librenms/syslog.php" template ("$HOST||$FACILITY||$PRIORITY||$LEVEL||$TAG||$R_YEAR-$R_MONTH-$R_DAY $R_HOUR:$R_MIN:$R_SEC||$MSG||$PROGRAM\n") template-escape(yes));
+};
+
+log {
+        source(s_net);
+        destination(d_librenms);
+};
+```
+
+```bash
+sudo -u librenms lnms config:set enable_syslog true
+sudo systemctl restart syslog-ng
+```
+
+### Verificação
+
+Nos equipamentos:
+
+```cisco
+show snmp community
+show snmp host
+show logging
+show running-config | include snmp|logging
+```
+
+Para gerar mensagens de teste num equipamento:
+
+```cisco
+configure terminal
+interface Loopback99
+ shutdown
+ no shutdown
+exit
+no interface Loopback99
+end
+send log 6 "Teste syslog para o LibreNMS"
+```
+
+No LibreNMS:
+
+- **Devices > All Devices**: os 11 equipamentos aparecem como *up*.
+- **Overview > Syslog**: aparecem as mensagens (`%LINK-5-CHANGED`, `%SYS-6-...`) com o equipamento certo associado.
+
+### Resultados esperados
+
+- `show logging` mostra `Trap logging: level informational` e `Logging to 172.20.7.37`.
+- `show snmp community` mostra a community `cisco`.
+- Todos os equipamentos são descobertos pelo LibreNMS por SNMPv2c e os syslogs aparecem associados ao equipamento correto.
+
+---
+
+## Parte 10: Restrict Accesses
+
+### Redes envolvidas
+
+| Rede | Zagreb | Pula | Split |
+|---|---|---|---|
+| GUESTS (VLAN 60) | 172.20.6.0/24 | 172.20.11.0/26 | 172.20.13.192/27 |
+| VoIP (VLAN 40) | 172.20.0.0/23 | 172.20.11.64/27 | 172.20.13.64/26 |
+| ADMINISTRATION (VLAN 20) | 172.20.4.0/24 | - | - |
+| STAFF (VLAN 30) | 172.20.5.0/24 | 172.20.10.128/25 | 172.20.12.0/25 |
+| Server 1 | 172.20.7.37/32 | - | - |
+
+Todas as redes internas cabem em **172.20.0.0/16**. Os túneis ficam em **10.0.0.0/28**. "Internet" é tudo o resto.
+
+### Onde aplicar cada ACL
+
+| Requisito | Tipo | Onde | Direção |
+|---|---|---|---|
+| a. GUESTS só Internet | Extended | MLS1-Zg e MLS2-Zg `Vlan60`; RT1-Pl `Gig0/1.60`; RT1-St `Gig0/1.60` | in |
+| b. VoIP sem Internet | Extended | MLS1-Zg e MLS2-Zg `Vlan40`; RT1-Pl `Gig0/1.40`; RT1-St `Gig0/1.40` | in |
+| c. SNMP só do Server 1 | Standard | `snmp-server community` em todos os equipamentos (+ WLC) | - |
+| d. SSH só de ADMIN e STAFF | Standard | `line vty 0 15` (`access-class`) em todos os equipamentos | in |
+
+As ACLs extended ficam perto da origem. Em Zagreb aplicam-se nos **dois** MLS, porque com HSRP qualquer um deles pode estar a encaminhar a VLAN.
+
+Notas sobre as linhas `permit` iniciais:
+- **DHCP (`bootps`)**: as VLANs recebem IP do DHCP-SRV (via `ip helper-address`) ou do próprio router. Sem esta linha os clientes ficam sem endereço.
+- **HSRP (`224.0.0.102` udp 1985)**: os MLS usam `standby version 2`. Sem esta linha, os hellos do outro MLS chegam pela SVI e podem ser cortados, e ficam os dois MLS como *active*.
+
+### a. GUESTS: só acesso à Internet
+
+#### MLS1-Zg e MLS2-Zg (comandos iguais nos dois)
+
+```cisco
+enable
+configure terminal
+
+ip access-list extended GUESTS-ZG-IN
+ remark DHCP (via helper para o DHCP-SRV)
+ permit udp any any eq bootps
+ remark HSRPv2
+ permit udp any host 224.0.0.102 eq 1985
+ remark Bloquear todas as redes internas e tuneis
+ deny ip any 172.20.0.0 0.0.255.255
+ deny ip any 10.0.0.0 0.0.0.15
+ remark Resto = Internet
+ permit ip 172.20.6.0 0.0.0.255 any
+exit
+
+interface Vlan60
+ ip access-group GUESTS-ZG-IN in
+exit
+
+end
+write memory
+```
+
+#### RT1-Pl
+
+```cisco
+enable
+configure terminal
+
+ip access-list extended GUESTS-PL-IN
+ remark DHCP (servido pelo proprio router)
+ permit udp any any eq bootps
+ remark Bloquear todas as redes internas e tuneis
+ deny ip any 172.20.0.0 0.0.255.255
+ deny ip any 10.0.0.0 0.0.0.15
+ remark Resto = Internet
+ permit ip 172.20.11.0 0.0.0.63 any
+exit
+
+interface GigabitEthernet0/1.60
+ ip access-group GUESTS-PL-IN in
+exit
+
+end
+write memory
+```
+
+#### RT1-St
+
+```cisco
+enable
+configure terminal
+
+ip access-list extended GUESTS-ST-IN
+ remark DHCP (servido pelo proprio router)
+ permit udp any any eq bootps
+ remark Bloquear todas as redes internas e tuneis
+ deny ip any 172.20.0.0 0.0.255.255
+ deny ip any 10.0.0.0 0.0.0.15
+ remark Resto = Internet
+ permit ip 172.20.13.192 0.0.0.31 any
+exit
+
+interface GigabitEthernet0/1.60
+ ip access-group GUESTS-ST-IN in
+exit
+
+end
+write memory
+```
+
+> O DNS (8.8.8.8) é Internet, por isso continua a funcionar. O `deny 172.20.0.0/16` também impede os guests de fazer SSH/ping ao próprio gateway, o que é o objetivo.
+
+#### (Recomendado) GUESTS em IPv6
+
+A rede é dual-stack. Sem isto, os guests chegam às redes internas por IPv6 e a ACL IPv4 não serve de nada:
+
+```cisco
+ipv6 access-list GUESTS-V6-IN
+ deny ipv6 any 2001:A::/61
+ deny ipv6 any 2001:B::/61
+ deny ipv6 any 2001:C::/61
+ permit ipv6 any any
+exit
+! MLS1-Zg / MLS2-Zg
+interface Vlan60
+ ipv6 traffic-filter GUESTS-V6-IN in
+! RT1-Pl / RT1-St
+interface GigabitEthernet0/1.60
+ ipv6 traffic-filter GUESTS-V6-IN in
+```
+
+O DHCPv6 (FF02::1:2) e o ND não estão em nenhum dos prefixos bloqueados, por isso continuam a funcionar.
+
+### b. VoIP: sem acesso à Internet
+
+Os telefones precisam de falar com o Call Manager (DHCP-SRV em Zagreb, RT1-Pl/RT1-St nas filiais: SCCP, TFTP da option 150) e com os telefones das outras localizações (RTP pelos túneis). Tudo isso é interno. Permite-se o interno e bloqueia-se o resto.
+
+#### MLS1-Zg e MLS2-Zg (comandos iguais nos dois)
+
+```cisco
+enable
+configure terminal
+
+ip access-list extended VOIP-ZG-IN
+ remark DHCP
+ permit udp any any eq bootps
+ remark HSRPv2
+ permit udp any host 224.0.0.102 eq 1985
+ remark So trafego interno (CME, TFTP, RTP entre sites)
+ permit ip 172.20.0.0 0.0.1.255 172.20.0.0 0.0.255.255
+ remark Internet bloqueada
+ deny ip any any
+exit
+
+interface Vlan40
+ ip access-group VOIP-ZG-IN in
+exit
+
+end
+write memory
+```
+
+#### RT1-Pl
+
+```cisco
+enable
+configure terminal
+
+ip access-list extended VOIP-PL-IN
+ remark DHCP
+ permit udp any any eq bootps
+ remark So trafego interno (CME, TFTP, RTP entre sites)
+ permit ip 172.20.11.64 0.0.0.31 172.20.0.0 0.0.255.255
+ remark Internet bloqueada
+ deny ip any any
+exit
+
+interface GigabitEthernet0/1.40
+ ip access-group VOIP-PL-IN in
+exit
+
+end
+write memory
+```
+
+#### RT1-St
+
+```cisco
+enable
+configure terminal
+
+ip access-list extended VOIP-ST-IN
+ remark DHCP
+ permit udp any any eq bootps
+ remark So trafego interno (CME, TFTP, RTP entre sites)
+ permit ip 172.20.13.64 0.0.0.63 172.20.0.0 0.0.255.255
+ remark Internet bloqueada
+ deny ip any any
+exit
+
+interface GigabitEthernet0/1.40
+ ip access-group VOIP-ST-IN in
+exit
+
+end
+write memory
+```
+
+> A sinalização entre routers do `dial-peer` (Parte 7) é gerada pelo próprio router. Não passa por ACLs `in` da VLAN de voz, por isso não é afetada.
+
+### c. SNMP: só a partir do Server 1
+
+Em **todos** os equipamentos IOS (RT1-Zg, RT1-Pl, RT1-St, MLS1-Zg, MLS2-Zg, SW1-Zg, SW2-Zg, SW1-Pl, SW1-St, DHCP-SRV):
+
+```cisco
+enable
+configure terminal
+
+ip access-list standard SNMP-SERVER1
+ remark SNMP so do Server 1 (LibreNMS)
+ permit host 172.20.7.37
+ deny any log
+exit
+
+snmp-server community cisco RO SNMP-SERVER1
+
+end
+write memory
+```
+
+Voltar a escrever o `snmp-server community cisco RO ...` substitui a linha da Parte 9. Não é preciso apagá-la antes.
+
+**WLC1-Zg**: já ficou limitado com `config snmp community ipaddr 172.20.7.37 255.255.255.255 cisco` na Parte 9.
+
+### d. SSH: só a partir das redes ADMIN e STAFF
+
+Inclui a ADMINISTRATION de Zagreb e as STAFF das três localizações. Em **todos** os equipamentos IOS:
+
+```cisco
+enable
+configure terminal
+
+ip access-list standard SSH-ADMIN-STAFF
+ remark ADMINISTRATION Zagreb
+ permit 172.20.4.0 0.0.0.255
+ remark STAFF Zagreb / Pula / Split
+ permit 172.20.5.0 0.0.0.255
+ permit 172.20.10.128 0.0.0.127
+ permit 172.20.12.0 0.0.0.127
+ deny any log
+exit
+
+line vty 0 15
+ access-class SSH-ADMIN-STAFF in
+exit
+
+end
+write memory
+```
+
+O mesmo para IPv6, senão o SSH por IPv6 fica aberto a toda a gente:
+
+```cisco
+ipv6 access-list SSH-ADMIN-STAFF-V6
+ permit ipv6 2001:A:0:2::/64 any
+ permit ipv6 2001:A:0:3::/64 any
+ permit ipv6 2001:B:0:3::/64 any
+ permit ipv6 2001:C::/64 any
+ deny ipv6 any any log
+exit
+line vty 0 15
+ ipv6 access-class SSH-ADMIN-STAFF-V6 in
+exit
+```
+
+> **Atenção à Parte 11 (Ansible):** o PC com WSL tem de estar numa rede ADMIN ou STAFF, senão o Ansible também leva com o `deny`.
+> Fazer o `access-class` **pela consola**. Se o fizerem por SSH a partir de uma rede que não está na lista, a sessão seguinte é recusada.
+
+**WLC1-Zg**: o acesso de gestão faz-se por CPU ACL (**Security > Access Control Lists > CPU Access Control Lists**). Criar uma ACL com `permit` TCP/22 e TCP/443 a partir de 172.20.4.0/24, 172.20.5.0/24, 172.20.10.128/25 e 172.20.12.0/25, `permit` UDP/161 a partir de 172.20.7.37, e `deny` ao resto para o IP de gestão. Cuidado: a CPU ACL também filtra o CAPWAP. Se os APs caírem, falta um `permit` UDP 5246-5247 a partir da rede dos APs.
+
+### Verificação
+
+```cisco
+show access-lists
+show ip interface Vlan60 | include access list
+show ip interface GigabitEthernet0/1.40 | include access list
+show running-config | section line vty
+show snmp community
+```
+
+Os contadores de `show access-lists` (`(N matches)`) mostram se cada linha está a ser usada.
+
+| Teste | De | Para | Resultado esperado |
+|---|---|---|---|
+| a | PC/portátil em GUESTS | `ping 8.8.8.8`, browser | ✅ |
+| a | PC/portátil em GUESTS | `ping 172.20.7.36`, `ping 172.20.5.3`, SSH a qualquer equipamento | ❌ |
+| b | PC temporário na VLAN 40 (ou um IP phone) | `ping 8.8.8.8` | ❌ |
+| b | IP phone | Chamada para outra localização / registo no CME | ✅ |
+| c | Server 1 (LibreNMS) | Poll SNMP | ✅ |
+| c | Qualquer outro PC | `snmpwalk -v2c -c cisco 172.20.7.97` | ❌ (timeout + `%SEC-6-IPACCESSLOGS` no log) |
+| d | PCA (ADMIN) / PCB, PCC, PCD (STAFF) | `ssh -l cisco <IP equipamento>` | ✅ |
+| d | Portátil em WIRELESS (VLAN 50) | `ssh -l cisco <IP equipamento>` | ❌ (connection refused) |
+
+> Para testar a VoIP, não serve `ping 8.8.8.8 source Gig0/1.40` no router: tráfego gerado pelo próprio router não passa pela ACL `in`. Liguem um PC a uma porta com `switchport access vlan 40` ou vejam os contadores de matches.
+
+### Resultados esperados
+
+- GUESTS navegam na Internet mas não chegam a nenhuma rede 172.20.0.0/16 nem aos túneis.
+- Os telefones registam-se e fazem chamadas, mas a VLAN 40 não sai para a Internet.
+- Só o Server 1 consegue fazer pedidos SNMP. Os outros pedidos são descartados e registados no syslog/LibreNMS.
+- Só se entra por SSH nos equipamentos a partir das redes ADMINISTRATION e STAFF.
