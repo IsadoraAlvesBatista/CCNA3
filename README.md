@@ -907,6 +907,404 @@ show ip route 0.0.0.0
 
 **Nota:** O comando `default-information originate` só anuncia a rota por defeito se esta existir na tabela de routing do router. Confirma que a interface GigabitEthernet0/2 recebeu um endereço DHCP e que a rota por defeito foi instalada corretamente.
 
+---
+
+## Parte 6: Configure Static and Dynamic NAT
+
+> **Total: 10 pontos**
+>
+> O IP público de cada router é atribuído por DHCP na `GigabitEthernet0/2`. Substituir `<IP_PUBLICO_ZAGREB>` pelo IP real antes de configurar o static NAT.
+
+### a+b) ACL + Dynamic NAT (PAT) — RT1-Zg
+
+```cisco
+enable
+configure terminal
+
+ip access-list standard NAT-ACL-ZG
+ permit 172.20.0.0 0.0.7.255
+exit
+
+ip nat inside source list NAT-ACL-ZG interface GigabitEthernet0/2 overload
+
+interface GigabitEthernet0/0
+ ip nat inside
+exit
+interface GigabitEthernet0/1
+ ip nat inside
+exit
+interface Tunnel102
+ ip nat inside
+exit
+interface Tunnel103
+ ip nat inside
+exit
+interface GigabitEthernet0/2
+ ip nat outside
+exit
+
+end
+write memory
+```
+
+> **Porquê marcar as Tunnels como `inside`?** O tráfego de Pula e Split que chega a Zagreb pelos túneis e precisa de sair para a Internet é encaminhado pelo RT1-Zg. Sem as Tunnels como `inside`, esse tráfego não é traduzido e fica sem saída.
+
+### a+b) ACL + Dynamic NAT (PAT) — RT1-Pl
+
+```cisco
+enable
+configure terminal
+
+ip access-list standard NAT-ACL-PL
+ permit 172.20.8.0 0.0.3.255
+exit
+
+ip nat inside source list NAT-ACL-PL interface GigabitEthernet0/2 overload
+
+interface GigabitEthernet0/1
+ ip nat inside
+exit
+interface GigabitEthernet0/2
+ ip nat outside
+exit
+
+end
+write memory
+```
+
+### a+b) ACL + Dynamic NAT (PAT) — RT1-St
+
+```cisco
+enable
+configure terminal
+
+ip access-list standard NAT-ACL-ST
+ permit 172.20.12.0 0.0.1.255
+exit
+
+ip nat inside source list NAT-ACL-ST interface GigabitEthernet0/2 overload
+
+interface GigabitEthernet0/1
+ ip nat inside
+exit
+interface GigabitEthernet0/2
+ ip nat outside
+exit
+
+end
+write memory
+```
+
+### d) Static NAT (port forwarding) — RT1-Zg → DHCP-SRV (172.20.7.36)
+
+Primeiro, ativar o servidor HTTP/HTTPS no **DHCP-SRV**:
+
+```cisco
+enable
+configure terminal
+
+ip http server
+ip http secure-server
+ip http authentication local
+
+end
+write memory
+```
+
+Depois, no **RT1-Zg** (usar o IP público real da Gig0/2):
+
+```cisco
+enable
+configure terminal
+
+ip nat inside source static tcp 172.20.7.36 80 interface GigabitEthernet0/2 80
+ip nat inside source static tcp 172.20.7.36 443 interface GigabitEthernet0/2 443
+ip nat inside source static tcp 172.20.7.36 22 interface GigabitEthernet0/2 22
+
+end
+write memory
+```
+
+### c+e) Verificação
+
+```cisco
+show ip nat translations
+show ip nat statistics
+```
+
+| Teste | De | Para | Resultado esperado |
+|---|---|---|---|
+| c | PCA (Zagreb) | `ping 8.8.8.8` | ✅ |
+| c | PCC (Pula) | `ping 8.8.8.8` | ✅ |
+| c | PCD (Split) | `ping 8.8.8.8` | ✅ |
+| e | PC na rede ISEP ACADEMY | browser `http://<IP_PUBLICO_ZAGREB>` | ✅ página do DHCP-SRV |
+| e | PC na rede ISEP ACADEMY | `ssh cisco@<IP_PUBLICO_ZAGREB>` | ✅ entra no DHCP-SRV |
+
+> **Nota:** o static NAT com `interface` usa sempre o endereço dinâmico atual da Gig0/2. Se o DHCP renovar o IP, o forwarding mantém-se automaticamente.
+
+---
+
+## Parte 7: Deploy Telephony Services
+
+> **Total: 10 pontos**
+>
+> Os Call Managers são:
+> - **DHCP-SRV** → Zagreb (VoIP `172.20.0.0/23`, gateway HSRP `172.20.0.3`)
+> - **RT1-Pl** → Pula (VoIP `172.20.11.64/27`, gateway `172.20.11.65`)
+> - **RT1-St** → Split (VoIP `172.20.13.64/26`, gateway `172.20.13.65`)
+>
+> **Pré-requisito:** descarregar o ficheiro `CP7912080004SCCP080108A.sbin` de `http://172.16.208.100/Materiais/Files/CCNA4` (rede ISEP ACADEMY) e fazer upload para a flash de cada router/DHCP-SRV antes de configurar o telephony-service.
+
+### Upload do ficheiro para a flash
+
+Em cada Call Manager, via TFTP ou browser integrado do IOS:
+
+```cisco
+copy tftp flash
+! Address or name of remote host: 172.16.208.100
+! Source filename: Materiais/Files/CCNA4/CP7912080004SCCP080108A.sbin
+! Destination filename: CP7912080004SCCP080108A.sbin
+```
+
+Verificar:
+
+```cisco
+dir flash: | include sbin
+```
+
+---
+
+### DHCP-SRV — Zagreb (Call Manager Zagreb)
+
+> Substituir `MMMM.MMMM.MMMM` pelo MAC real do IP Phone (ver no Packet Tracer: clique no phone → Config → MAC Address). Extensões Zagreb: **1XXX**.
+
+```cisco
+enable
+configure terminal
+
+clock timezone WET 0 0
+clock summer-time WEST recurring last Sun Mar 1:00 last Sun Oct 2:00
+
+! Pool DHCP para a VLAN 40 (VoIP Zagreb)
+ip dhcp excluded-address 172.20.0.1 172.20.0.10
+ip dhcp pool VOICE-ZG
+ network 172.20.0.0 255.255.254.0
+ default-router 172.20.0.3
+ option 150 ip 172.20.0.3
+ dns-server 8.8.8.8
+ lease 1
+exit
+
+! CME
+telephony-service
+ max-ephones 64
+ max-dn 128
+ ip source-address 172.20.0.3 port 2000
+ system message Zagreb-CME
+ cnf-file location flash:
+ load 7912 CP7912080004SCCP080108A.sbin
+ create cnf-files
+exit
+
+ephone-dn 1
+ number 1001
+exit
+ephone-dn 2
+ number 1002
+exit
+
+ephone 1
+ mac-address MMMM.MMMM.MMMM
+ type 7912
+ button 1:1
+exit
+ephone 2
+ mac-address MMMM.MMMM.MMMM
+ type 7912
+ button 1:2
+exit
+
+! Dial-peers para ligar a Pula e Split (via túneis)
+dial-peer voice 200 voip
+ description CALLS TO PULA
+ destination-pattern 2...
+ session-target ipv4:10.0.0.2
+exit
+dial-peer voice 300 voip
+ description CALLS TO SPLIT
+ destination-pattern 3...
+ session-target ipv4:10.0.0.6
+exit
+
+ntp server 172.20.7.97
+
+end
+write memory
+```
+
+---
+
+### RT1-Pl — Pula (Call Manager Pula)
+
+> Extensões Pula: **2XXX**.
+
+```cisco
+enable
+configure terminal
+
+clock timezone WET 0 0
+clock summer-time WEST recurring last Sun Mar 1:00 last Sun Oct 2:00
+
+! Pool DHCP para a VLAN 40 (VoIP Pula) — adicionar ao pool existente ou criar novo
+ip dhcp excluded-address 172.20.11.65 172.20.11.70
+ip dhcp pool VOICE-PL
+ network 172.20.11.64 255.255.255.224
+ default-router 172.20.11.65
+ option 150 ip 172.20.11.65
+ dns-server 8.8.8.8
+ lease 1
+exit
+
+! CME
+telephony-service
+ max-ephones 64
+ max-dn 128
+ ip source-address 172.20.11.65 port 2000
+ system message Pula-CME
+ cnf-file location flash:
+ load 7912 CP7912080004SCCP080108A.sbin
+ create cnf-files
+exit
+
+ephone-dn 1
+ number 2001
+exit
+ephone-dn 2
+ number 2002
+exit
+
+ephone 1
+ mac-address MMMM.MMMM.MMMM
+ type 7912
+ button 1:1
+exit
+ephone 2
+ mac-address MMMM.MMMM.MMMM
+ type 7912
+ button 1:2
+exit
+
+! Dial-peers para ligar a Zagreb e Split
+dial-peer voice 100 voip
+ description CALLS TO ZAGREB
+ destination-pattern 1...
+ session-target ipv4:10.0.0.1
+exit
+dial-peer voice 300 voip
+ description CALLS TO SPLIT
+ destination-pattern 3...
+ session-target ipv4:10.0.0.10
+exit
+
+ntp server 172.20.7.97
+
+end
+write memory
+```
+
+---
+
+### RT1-St — Split (Call Manager Split)
+
+> Extensões Split: **3XXX**.
+
+```cisco
+enable
+configure terminal
+
+clock timezone WET 0 0
+clock summer-time WEST recurring last Sun Mar 1:00 last Sun Oct 2:00
+
+! Pool DHCP para a VLAN 40 (VoIP Split)
+ip dhcp excluded-address 172.20.13.65 172.20.13.70
+ip dhcp pool VOICE-ST
+ network 172.20.13.64 255.255.255.192
+ default-router 172.20.13.65
+ option 150 ip 172.20.13.65
+ dns-server 8.8.8.8
+ lease 1
+exit
+
+! CME
+telephony-service
+ max-ephones 64
+ max-dn 128
+ ip source-address 172.20.13.65 port 2000
+ system message Split-CME
+ cnf-file location flash:
+ load 7912 CP7912080004SCCP080108A.sbin
+ create cnf-files
+exit
+
+ephone-dn 1
+ number 3001
+exit
+ephone-dn 2
+ number 3002
+exit
+
+ephone 1
+ mac-address MMMM.MMMM.MMMM
+ type 7912
+ button 1:1
+exit
+ephone 2
+ mac-address MMMM.MMMM.MMMM
+ type 7912
+ button 1:2
+exit
+
+! Dial-peers para ligar a Zagreb e Pula
+dial-peer voice 100 voip
+ description CALLS TO ZAGREB
+ destination-pattern 1...
+ session-target ipv4:10.0.0.5
+exit
+dial-peer voice 200 voip
+ description CALLS TO PULA
+ destination-pattern 2...
+ session-target ipv4:10.0.0.9
+exit
+
+ntp server 172.20.7.97
+
+end
+write memory
+```
+
+---
+
+### Verificação Telephony
+
+```cisco
+show telephony-service
+show ephone registered
+show ephone summary
+show dial-peer voice summary
+show ip dhcp binding
+```
+
+| Teste | Resultado esperado |
+|---|---|
+| `show ephone registered` | Phones registados no CME |
+| Ligar 1001 → 2001 | Telefone em Pula toca |
+| Ligar 2001 → 3001 | Telefone em Split toca |
+| Ligar 3001 → 1001 | Telefone em Zagreb toca |
+
+> **Nota sobre o `ip source-address`:** em Zagreb o gateway HSRP é `172.20.0.3`, mas o DHCP-SRV está em `172.20.7.36`. O CME tem de estar no DHCP-SRV com `source-address 172.20.0.3`, e essa interface tem de ser alcançável pelo phone. O DHCP-SRV tem a Gig0/0 na VLAN 10 (172.20.7.36); a VLAN 40 é servida pelos MLS com HSRP. Para o CME funcionar no DHCP-SRV, criar uma interface loopback com o IP `172.20.0.3` ou mudar o `ip source-address` para `172.20.7.36` e ajustar a `option 150`.
+
+---
+
 ## Parte 8: Implement NTP
 
 Nesta parte, será configurado o protocolo **NTP (Network Time Protocol)** para garantir que todos os equipamentos da rede têm a data e a hora sincronizadas.
@@ -1535,398 +1933,3 @@ Os contadores de `show access-lists` (`(N matches)`) mostram se cada linha está
 - Os telefones registam-se e fazem chamadas, mas a VLAN 40 não sai para a Internet.
 - Só o Server 1 consegue fazer pedidos SNMP. Os outros pedidos são descartados e registados no syslog/LibreNMS.
 - Só se entra por SSH nos equipamentos a partir das redes ADMINISTRATION e STAFF.
----
-
-## Parte 6: Configure Static and Dynamic NAT
-
-> **Total: 10 pontos**
->
-> O IP público de cada router é atribuído por DHCP na `GigabitEthernet0/2`. Substituir `<IP_PUBLICO_ZAGREB>` pelo IP real antes de configurar o static NAT.
-
-### a+b) ACL + Dynamic NAT (PAT) — RT1-Zg
-
-```cisco
-enable
-configure terminal
-
-ip access-list standard NAT-ACL-ZG
- permit 172.20.0.0 0.0.7.255
-exit
-
-ip nat inside source list NAT-ACL-ZG interface GigabitEthernet0/2 overload
-
-interface GigabitEthernet0/0
- ip nat inside
-exit
-interface GigabitEthernet0/1
- ip nat inside
-exit
-interface Tunnel102
- ip nat inside
-exit
-interface Tunnel103
- ip nat inside
-exit
-interface GigabitEthernet0/2
- ip nat outside
-exit
-
-end
-write memory
-```
-
-> **Porquê marcar as Tunnels como `inside`?** O tráfego de Pula e Split que chega a Zagreb pelos túneis e precisa de sair para a Internet é encaminhado pelo RT1-Zg. Sem as Tunnels como `inside`, esse tráfego não é traduzido e fica sem saída.
-
-### a+b) ACL + Dynamic NAT (PAT) — RT1-Pl
-
-```cisco
-enable
-configure terminal
-
-ip access-list standard NAT-ACL-PL
- permit 172.20.8.0 0.0.3.255
-exit
-
-ip nat inside source list NAT-ACL-PL interface GigabitEthernet0/2 overload
-
-interface GigabitEthernet0/1
- ip nat inside
-exit
-interface GigabitEthernet0/2
- ip nat outside
-exit
-
-end
-write memory
-```
-
-### a+b) ACL + Dynamic NAT (PAT) — RT1-St
-
-```cisco
-enable
-configure terminal
-
-ip access-list standard NAT-ACL-ST
- permit 172.20.12.0 0.0.1.255
-exit
-
-ip nat inside source list NAT-ACL-ST interface GigabitEthernet0/2 overload
-
-interface GigabitEthernet0/1
- ip nat inside
-exit
-interface GigabitEthernet0/2
- ip nat outside
-exit
-
-end
-write memory
-```
-
-### d) Static NAT (port forwarding) — RT1-Zg → DHCP-SRV (172.20.7.36)
-
-Primeiro, ativar o servidor HTTP/HTTPS no **DHCP-SRV**:
-
-```cisco
-enable
-configure terminal
-
-ip http server
-ip http secure-server
-ip http authentication local
-
-end
-write memory
-```
-
-Depois, no **RT1-Zg** (usar o IP público real da Gig0/2):
-
-```cisco
-enable
-configure terminal
-
-ip nat inside source static tcp 172.20.7.36 80 interface GigabitEthernet0/2 80
-ip nat inside source static tcp 172.20.7.36 443 interface GigabitEthernet0/2 443
-ip nat inside source static tcp 172.20.7.36 22 interface GigabitEthernet0/2 22
-
-end
-write memory
-```
-
-### c+e) Verificação
-
-```cisco
-show ip nat translations
-show ip nat statistics
-```
-
-| Teste | De | Para | Resultado esperado |
-|---|---|---|---|
-| c | PCA (Zagreb) | `ping 8.8.8.8` | ✅ |
-| c | PCC (Pula) | `ping 8.8.8.8` | ✅ |
-| c | PCD (Split) | `ping 8.8.8.8` | ✅ |
-| e | PC na rede ISEP ACADEMY | browser `http://<IP_PUBLICO_ZAGREB>` | ✅ página do DHCP-SRV |
-| e | PC na rede ISEP ACADEMY | `ssh cisco@<IP_PUBLICO_ZAGREB>` | ✅ entra no DHCP-SRV |
-
-> **Nota:** o static NAT com `interface` usa sempre o endereço dinâmico atual da Gig0/2. Se o DHCP renovar o IP, o forwarding mantém-se automaticamente.
-
----
-
-## Parte 7: Deploy Telephony Services
-
-> **Total: 10 pontos**
->
-> Os Call Managers são:
-> - **DHCP-SRV** → Zagreb (VoIP `172.20.0.0/23`, gateway HSRP `172.20.0.3`)
-> - **RT1-Pl** → Pula (VoIP `172.20.11.64/27`, gateway `172.20.11.65`)
-> - **RT1-St** → Split (VoIP `172.20.13.64/26`, gateway `172.20.13.65`)
->
-> **Pré-requisito:** descarregar o ficheiro `CP7912080004SCCP080108A.sbin` de `http://172.16.208.100/Materiais/Files/CCNA4` (rede ISEP ACADEMY) e fazer upload para a flash de cada router/DHCP-SRV antes de configurar o telephony-service.
-
-### Upload do ficheiro para a flash
-
-Em cada Call Manager, via TFTP ou browser integrado do IOS:
-
-```cisco
-copy tftp flash
-! Address or name of remote host: 172.16.208.100
-! Source filename: Materiais/Files/CCNA4/CP7912080004SCCP080108A.sbin
-! Destination filename: CP7912080004SCCP080108A.sbin
-```
-
-Verificar:
-
-```cisco
-dir flash: | include sbin
-```
-
----
-
-### DHCP-SRV — Zagreb (Call Manager Zagreb)
-
-> Substituir `MMMM.MMMM.MMMM` pelo MAC real do IP Phone (ver no Packet Tracer: clique no phone → Config → MAC Address). Extensões Zagreb: **1XXX**.
-
-```cisco
-enable
-configure terminal
-
-clock timezone WET 0 0
-clock summer-time WEST recurring last Sun Mar 1:00 last Sun Oct 2:00
-
-! Pool DHCP para a VLAN 40 (VoIP Zagreb)
-ip dhcp excluded-address 172.20.0.1 172.20.0.10
-ip dhcp pool VOICE-ZG
- network 172.20.0.0 255.255.254.0
- default-router 172.20.0.3
- option 150 ip 172.20.0.3
- dns-server 8.8.8.8
- lease 1
-exit
-
-! CME
-telephony-service
- max-ephones 64
- max-dn 128
- ip source-address 172.20.0.3 port 2000
- system message Zagreb-CME
- cnf-file location flash:
- load 7912 CP7912080004SCCP080108A.sbin
- create cnf-files
-exit
-
-ephone-dn 1
- number 1001
-exit
-ephone-dn 2
- number 1002
-exit
-
-ephone 1
- mac-address MMMM.MMMM.MMMM
- type 7912
- button 1:1
-exit
-ephone 2
- mac-address MMMM.MMMM.MMMM
- type 7912
- button 1:2
-exit
-
-! Dial-peers para ligar a Pula e Split (via túneis)
-dial-peer voice 200 voip
- description CALLS TO PULA
- destination-pattern 2...
- session-target ipv4:10.0.0.2
-exit
-dial-peer voice 300 voip
- description CALLS TO SPLIT
- destination-pattern 3...
- session-target ipv4:10.0.0.6
-exit
-
-ntp server 172.20.7.97
-
-end
-write memory
-```
-
----
-
-### RT1-Pl — Pula (Call Manager Pula)
-
-> Extensões Pula: **2XXX**.
-
-```cisco
-enable
-configure terminal
-
-clock timezone WET 0 0
-clock summer-time WEST recurring last Sun Mar 1:00 last Sun Oct 2:00
-
-! Pool DHCP para a VLAN 40 (VoIP Pula) — adicionar ao pool existente ou criar novo
-ip dhcp excluded-address 172.20.11.65 172.20.11.70
-ip dhcp pool VOICE-PL
- network 172.20.11.64 255.255.255.224
- default-router 172.20.11.65
- option 150 ip 172.20.11.65
- dns-server 8.8.8.8
- lease 1
-exit
-
-! CME
-telephony-service
- max-ephones 64
- max-dn 128
- ip source-address 172.20.11.65 port 2000
- system message Pula-CME
- cnf-file location flash:
- load 7912 CP7912080004SCCP080108A.sbin
- create cnf-files
-exit
-
-ephone-dn 1
- number 2001
-exit
-ephone-dn 2
- number 2002
-exit
-
-ephone 1
- mac-address MMMM.MMMM.MMMM
- type 7912
- button 1:1
-exit
-ephone 2
- mac-address MMMM.MMMM.MMMM
- type 7912
- button 1:2
-exit
-
-! Dial-peers para ligar a Zagreb e Split
-dial-peer voice 100 voip
- description CALLS TO ZAGREB
- destination-pattern 1...
- session-target ipv4:10.0.0.1
-exit
-dial-peer voice 300 voip
- description CALLS TO SPLIT
- destination-pattern 3...
- session-target ipv4:10.0.0.10
-exit
-
-ntp server 172.20.7.97
-
-end
-write memory
-```
-
----
-
-### RT1-St — Split (Call Manager Split)
-
-> Extensões Split: **3XXX**.
-
-```cisco
-enable
-configure terminal
-
-clock timezone WET 0 0
-clock summer-time WEST recurring last Sun Mar 1:00 last Sun Oct 2:00
-
-! Pool DHCP para a VLAN 40 (VoIP Split)
-ip dhcp excluded-address 172.20.13.65 172.20.13.70
-ip dhcp pool VOICE-ST
- network 172.20.13.64 255.255.255.192
- default-router 172.20.13.65
- option 150 ip 172.20.13.65
- dns-server 8.8.8.8
- lease 1
-exit
-
-! CME
-telephony-service
- max-ephones 64
- max-dn 128
- ip source-address 172.20.13.65 port 2000
- system message Split-CME
- cnf-file location flash:
- load 7912 CP7912080004SCCP080108A.sbin
- create cnf-files
-exit
-
-ephone-dn 1
- number 3001
-exit
-ephone-dn 2
- number 3002
-exit
-
-ephone 1
- mac-address MMMM.MMMM.MMMM
- type 7912
- button 1:1
-exit
-ephone 2
- mac-address MMMM.MMMM.MMMM
- type 7912
- button 1:2
-exit
-
-! Dial-peers para ligar a Zagreb e Pula
-dial-peer voice 100 voip
- description CALLS TO ZAGREB
- destination-pattern 1...
- session-target ipv4:10.0.0.5
-exit
-dial-peer voice 200 voip
- description CALLS TO PULA
- destination-pattern 2...
- session-target ipv4:10.0.0.9
-exit
-
-ntp server 172.20.7.97
-
-end
-write memory
-```
-
----
-
-### Verificação Telephony
-
-```cisco
-show telephony-service
-show ephone registered
-show ephone summary
-show dial-peer voice summary
-show ip dhcp binding
-```
-
-| Teste | Resultado esperado |
-|---|---|
-| `show ephone registered` | Phones registados no CME |
-| Ligar 1001 → 2001 | Telefone em Pula toca |
-| Ligar 2001 → 3001 | Telefone em Split toca |
-| Ligar 3001 → 1001 | Telefone em Zagreb toca |
-
-> **Nota sobre o `ip source-address`:** em Zagreb o gateway HSRP é `172.20.0.3`, mas o DHCP-SRV está em `172.20.7.36`. O CME tem de estar no DHCP-SRV com `source-address 172.20.0.3`, e essa interface tem de ser alcançável pelo phone. O DHCP-SRV tem a Gig0/0 na VLAN 10 (172.20.7.36); a VLAN 40 é servida pelos MLS com HSRP. Para o CME funcionar no DHCP-SRV, criar uma interface loopback com o IP `172.20.0.3` ou mudar o `ip source-address` para `172.20.7.36` e ajustar a `option 150`.
