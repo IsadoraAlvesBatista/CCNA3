@@ -1,0 +1,270 @@
+! RT1-St - ALTERACOES ENSA (SPLIT)
+! Delta sobre SRWE. NAO executar erase/reload.
+! ENSA: Gi0/2 e Internet por DHCP; Gi0/1 continua LAN para SW1-St.
+! Confirmar cablagem Gi0/2 ao ISP/Cloud.
+! Preencher IPs publicos dos peers, Server1 e redes ADMIN antes de aplicar.
+
+enable
+configure terminal
+no interface GigabitEthernet0/2.103
+no interface GigabitEthernet0/2.203
+interface GigabitEthernet0/2
+ description Internet Connection (ISP - DHCP)
+ no ip address
+ ip address dhcp
+ no shutdown
+exit
+
+! VLAN40 VoIP: reutiliza o bloco da antiga Loopback1 (Design)
+interface GigabitEthernet0/1.40
+ description VoIP (Split) - VLAN 40
+ encapsulation dot1Q 40
+ ip address 172.20.13.65 255.255.255.192
+ ipv6 address 2001:C:0:3::1/64
+ ipv6 address FE80::40 link-local
+ no shutdown
+exit
+no interface Loopback1
+
+! DHCP VoIP; option 150 aponta para o CME na VLAN40
+ip dhcp excluded-address 172.20.13.65
+ip dhcp pool VOIP-ST
+ network 172.20.13.64 255.255.255.192
+ default-router 172.20.13.65
+ option 150 ip 172.20.13.65
+ dns-server 8.8.8.8
+ domain-name isepacademy.ccna.itn.com
+exit
+end
+copy running-config startup-config
+
+! IPsec - parametros do enunciado: AES128, SHA, pre-share, DH5
+enable
+configure terminal
+crypto isakmp policy 100
+ encr aes 128
+ hash sha
+ authentication pre-share
+ group 5
+exit
+crypto isakmp key z4gr3b$pl1t address <IP_PUBLICO_RT1-ZG>
+crypto isakmp key Pvl4$pl1t address <IP_PUBLICO_RT1-PL>
+crypto ipsec transform-set TSET esp-aes 128 esp-sha-hmac
+ mode tunnel
+exit
+
+ip access-list extended VPN-ST-ZG
+ permit gre host <IP_PUBLICO_RT1-ST> host <IP_PUBLICO_RT1-ZG>
+exit
+ip access-list extended VPN-ST-PL
+ permit gre host <IP_PUBLICO_RT1-ST> host <IP_PUBLICO_RT1-PL>
+exit
+crypto map CROATIA 10 ipsec-isakmp
+ set peer <IP_PUBLICO_RT1-ZG>
+ set transform-set TSET
+ match address VPN-ST-ZG
+exit
+crypto map CROATIA 20 ipsec-isakmp
+ set peer <IP_PUBLICO_RT1-PL>
+ set transform-set TSET
+ match address VPN-ST-PL
+exit
+interface GigabitEthernet0/2
+ crypto map CROATIA
+exit
+
+! Tunnel Split-Zagreb: rede 10.0.0.4/30; Split .6, Zagreb .5
+interface Tunnel103
+ description GRE/IPsec Tunnel Split - Zagreb
+ ip address 10.0.0.6 255.255.255.252
+ tunnel source GigabitEthernet0/2
+ tunnel destination <IP_PUBLICO_RT1-ZG>
+ no shutdown
+exit
+! Tunnel Split-Pula: rede 10.0.0.8/30; Split .10, Pula .9
+interface Tunnel203
+ description GRE/IPsec Tunnel Split - Pula
+ ip address 10.0.0.10 255.255.255.252
+ tunnel source GigabitEthernet0/2
+ tunnel destination <IP_PUBLICO_RT1-PL>
+ no shutdown
+exit
+end
+copy running-config startup-config
+
+! OSPF 100; substituir routing estatico inter-site
+enable
+configure terminal
+ip route 0.0.0.0 0.0.0.0 dhcp
+router ospf 100
+ router-id 3.3.3.3
+ passive-interface default
+ no passive-interface Tunnel103
+ no passive-interface Tunnel203
+ network 172.20.12.0 0.0.0.127 area 0
+ network 172.20.12.128 0.0.0.127 area 0
+ network 172.20.13.0 0.0.0.63 area 0
+ network 172.20.13.64 0.0.0.63 area 0
+ network 172.20.13.128 0.0.0.63 area 0
+ network 172.20.13.192 0.0.0.31 area 0
+ network 172.20.13.224 0.0.0.7 area 0
+ network 172.20.13.232 0.0.0.7 area 0
+ network 10.0.0.4 0.0.0.3 area 0
+ network 10.0.0.8 0.0.0.3 area 0
+ default-information originate
+exit
+no ip route 172.20.0.0 255.255.248.0 10.0.0.5
+no ip route 172.20.0.0 255.255.248.0 10.0.0.9 200
+no ip route 172.20.8.0 255.255.252.0 10.0.0.9
+no ip route 172.20.8.0 255.255.252.0 10.0.0.5 200
+! Remover tambem rotas IPv6 estaticas antigas, se existirem:
+no ipv6 route 2001:A::/61 GigabitEthernet0/2.103 FE80::103:1
+no ipv6 route 2001:A::/61 GigabitEthernet0/2.203 FE80::203:1 200
+no ipv6 route 2001:B::/61 GigabitEthernet0/2.203 FE80::203:1
+no ipv6 route 2001:B::/61 GigabitEthernet0/2.103 FE80::103:1 200
+end
+copy running-config startup-config
+
+! NAT: LAN inside; Internet Gi0/2 outside. Nao marcar Gi0/2 como inside.
+interface GigabitEthernet0/1.5
+ ip nat inside
+exit
+interface GigabitEthernet0/1.6
+ ip nat inside
+exit
+interface GigabitEthernet0/1.30
+ ip nat inside
+exit
+interface GigabitEthernet0/1.40
+ ip nat inside
+exit
+interface GigabitEthernet0/1.50
+ ip nat inside
+exit
+interface GigabitEthernet0/1.60
+ ip nat inside
+exit
+interface GigabitEthernet0/2
+ ip nat outside
+exit
+ip access-list standard NAT-ACL-ST
+ permit 172.20.12.0 0.0.1.255
+exit
+ip nat inside source list NAT-ACL-ST interface GigabitEthernet0/2 overload
+end
+copy running-config startup-config
+
+! ACL Guests: bloqueia redes internas, permite outros destinos (Internet)
+ip access-list extended ACL-GUESTS-ST
+ deny ip 172.20.13.192 0.0.0.31 172.20.0.0 0.0.15.255
+ permit ip 172.20.13.192 0.0.0.31 any
+exit
+interface GigabitEthernet0/1.60
+ ip access-group ACL-GUESTS-ST in
+exit
+
+! ACL VoIP: permite redes internas, bloqueia restantes destinos/Internet
+ip access-list extended ACL-VOIP-ST
+ permit ip 172.20.13.64 0.0.0.63 172.20.0.0 0.0.15.255
+ deny ip 172.20.13.64 0.0.0.63 any
+exit
+interface GigabitEthernet0/1.40
+ ip access-group ACL-VOIP-ST in
+exit
+
+! CME - source address e gateway da VLAN40; firmware deve existir em flash
+telephony-service
+ max-ephones 64
+ max-dn 128
+ ip source-address 172.20.13.65 port 2000
+ load 7912 CP7912080004SCCP080108A.sbin
+ auto assign 1 to 10
+exit
+ephone-dn 1
+ number 301
+exit
+ephone-dn 2
+ number 302
+exit
+ephone-dn 3
+ number 303
+exit
+! Substituir pelos MACs reais dos telefones
+ephone 1
+ mac-address MMMM.MMMM.MMMM
+ type 7912
+ button 1:1
+exit
+ephone 2
+ mac-address MMMM.MMMM.MMMM
+ type 7912
+ button 1:2
+exit
+ephone 3
+ mac-address MMMM.MMMM.MMMM
+ type 7912
+ button 1:3
+exit
+dial-peer voice 100 voip
+ description Chamadas para Zagreb (1xx)
+ destination-pattern 1..
+ session target ipv4:10.0.0.5
+exit
+dial-peer voice 200 voip
+ description Chamadas para Pula (2xx)
+ destination-pattern 2..
+ session target ipv4:10.0.0.9
+exit
+end
+copy running-config startup-config
+
+! NTP: RT1-Zg e servidor NTP de referencia
+ntp server 172.20.7.97
+
+! SNMP e Syslog - confirmar IP real do Server1
+snmp-server community cisco RO
+snmp-server location Split-Router
+snmp-server contact admin@isepacademy.ccna.itn.com
+logging <IP_SERVER1>
+logging trap informational
+
+! ACL SNMP: apenas Server1 pode consultar o router
+ip access-list standard ACL-SNMP-ST
+ permit <IP_SERVER1>
+ deny any
+exit
+no snmp-server community cisco RO
+snmp-server community cisco RO ACL-SNMP-ST
+
+! ACL SSH: permitir apenas ADMIN e STAFF.
+! Preencher a rede ADMIN/wildcard reais antes de aplicar.
+ip access-list standard ACL-SSH-ST
+ permit <REDE_ADMIN> <WILDCARD_ADMIN>
+ permit 172.20.12.0 0.0.0.127
+ deny any
+exit
+line vty 0 15
+ access-class ACL-SSH-ST in
+ transport input ssh
+ login local
+exit
+end
+copy running-config startup-config
+
+! Verificacao
+show ip interface brief
+show ip dhcp binding
+show ip route
+show ip ospf neighbor
+show ip ospf interface brief
+show crypto isakmp sa
+show crypto ipsec sa
+show crypto map
+show ip nat translations
+show ip nat statistics
+show access-lists
+show telephony-service
+show ephone registered
+show ntp associations
+show logging
+show snmp
