@@ -214,7 +214,7 @@ crypto isakmp key z4gr3bPvl4 address <IP_PUBLICO_RT1-ZG>
 crypto isakmp key Pvl4$pl1t address <IP_PUBLICO_RT1-ST>
 
 crypto ipsec transform-set TSET esp-aes 128 esp-sha-hmac
- mode transport
+ mode tunnel
 
 ip access-list extended VPN-PL-ZG
  permit gre host <IP_PUBLICO_RT1-PL> host <IP_PUBLICO_RT1-ZG>
