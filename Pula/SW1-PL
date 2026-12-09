@@ -146,3 +146,21 @@ ip dhcp snooping
 ip arp inspection vlan 30
 end
 copy running-config startup-config
+
+! ---- Parte 8 (ENSA): NTP ----
+enable
+configure terminal
+ntp server 172.20.11.105
+end
+copy running-config startup-config
+
+! ---- Parte 9 (ENSA): SNMP e Syslog ----
+enable
+configure terminal
+snmp-server community cisco RO
+snmp-server location Pula-SW1
+snmp-server contact admin@isepacademy.ccna.itn.com
+logging 172.20.7.37
+logging trap informational
+end
+copy running-config startup-config
