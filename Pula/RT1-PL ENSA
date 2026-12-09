@@ -1,0 +1,368 @@
+! =====================================================================
+! RT1-Pl (PULA) - ALTERACOES SRWE -> ENSA
+! Base: configuracao SRWE enviada pelo utilizador + CCNAv7 ENSA Final Lab
+!
+! IMPORTANTE - ler antes de executar:
+! 1) Este ficheiro contem APENAS as alteracoes/adições ao SRWE.
+! 2) Assume que G0/1 continua ligado ao SW1-Pl (LAN) e G0/2 passa a
+!    estar ligado à rede ISEP ACADEMY/Internet, como exige o ENSA.
+! 3) O ENSA exige G0/2 por DHCP. Confirma a cablagem antes de executar.
+! 4) Substitui TODOS os campos <...> pelos valores reais antes de colar.
+!    Em particular: IPs publicos DHCP dos routers, gateway DHCP,
+!    IP do Server 1, redes ADMIN/STAFF, MACs e extensoes dos telefones.
+! 5) Os enderecos 10.0.0.x sao enderecos PRIVADOS dos túneis, nao IPs
+!    publicos. Nunca os uses como tunnel destination ou crypto peer.
+! 6) O ENSA nao fornece no enunciado os IPs publicos DHCP, o gateway,
+!    IP do Server 1, extensoes/MACs, nem as redes ADMIN/STAFF.
+!    Esses valores têm de ser obtidos na topologia/Packet Tracer.
+!
+! =====================================================================
+! A. RETIRAR AS ANTIGAS SUBINTERFACES WAN DO SRWE
+!    As antigas G0/2.102 e G0/2.203 usavam as redes 10.0.0.x.
+!    No ENSA, G0/2 passa a ser Internet por DHCP.
+! =====================================================================
+
+enable
+configure terminal
+
+no interface GigabitEthernet0/2.102
+no interface GigabitEthernet0/2.203
+
+! =====================================================================
+! B. G0/2 - INTERNET / ISEP ACADEMY POR DHCP
+! =====================================================================
+
+interface GigabitEthernet0/2
+ description Internet Connection - ISEP ACADEMY
+ no ip address
+ ip address dhcp
+ no shutdown
+exit
+
+! Depois de obter DHCP, consultar:
+! show ip interface brief
+! show dhcp lease
+! show ip route
+!
+! Registar o IP público de RT1-Pl e o default-gateway recebido.
+! São necessários para os túneis e para a rota por omissão.
+
+! =====================================================================
+! C. VOIP - A ANTIGA REDE DESIGN DA LOOPBACK1 PASSA PARA VLAN 40
+!    Antiga Loopback1: 172.20.11.65/27 e 2001:B:0:5::1/64
+!    Assume G0/1 como trunk LAN para SW1-Pl.
+! =====================================================================
+
+interface GigabitEthernet0/1
+ no shutdown
+exit
+
+interface GigabitEthernet0/1.40
+ description VoIP (Pula)
+ encapsulation dot1Q 40
+ ip address 172.20.11.65 255.255.255.224
+ ipv6 address 2001:B:0:5::1/64
+ ipv6 address FE80::40 link-local
+ no shutdown
+exit
+
+! A rede antiga Design deixa de estar na Loopback1:
+no interface Loopback1
+
+! =====================================================================
+! D. DHCPv4 PARA A VLAN VOIP
+! =====================================================================
+
+ip dhcp excluded-address 172.20.11.65
+
+ip dhcp pool VOIP-PL
+ network 172.20.11.64 255.255.255.224
+ default-router 172.20.11.65
+ dns-server 8.8.8.8
+ option 150 ip 172.20.11.65
+ domain-name isepacademy.ccna.itn.com
+exit
+
+! =====================================================================
+! E. TUNEIS GRE/IPSEC
+!    Redes definidas no ENSA:
+!      Pula-Zagreb: 10.0.0.0/30 -> RT1-Pl = 10.0.0.2
+!      Pula-Split:  10.0.0.8/30 -> RT1-Pl = 10.0.0.9
+!
+!    Preencher os IPs PUBLICOS DHCP de cada router.
+! =====================================================================
+
+crypto isakmp policy 100
+ encr aes 128
+ hash sha
+ authentication pre-share
+ group 5
+exit
+
+crypto isakmp key z4gr3bPvl4 address <IP_PUBLICO_RT1-ZG>
+crypto isakmp key Pvl4$pl1t address <IP_PUBLICO_RT1-ST>
+
+crypto ipsec transform-set TSET esp-aes 128 esp-sha-hmac
+ mode transport
+exit
+
+ip access-list extended VPN-PL-ZG
+ permit gre host <IP_PUBLICO_RT1-PL> host <IP_PUBLICO_RT1-ZG>
+ deny ip any any
+exit
+
+ip access-list extended VPN-PL-ST
+ permit gre host <IP_PUBLICO_RT1-PL> host <IP_PUBLICO_RT1-ST>
+ deny ip any any
+exit
+
+crypto map CROATIA 10 ipsec-isakmp
+ set peer <IP_PUBLICO_RT1-ZG>
+ set transform-set TSET
+ match address VPN-PL-ZG
+exit
+
+crypto map CROATIA 20 ipsec-isakmp
+ set peer <IP_PUBLICO_RT1-ST>
+ set transform-set TSET
+ match address VPN-PL-ST
+exit
+
+interface GigabitEthernet0/2
+ crypto map CROATIA
+exit
+
+interface Tunnel102
+ description GRE/IPsec Tunnel Pula-Zagreb
+ ip address 10.0.0.2 255.255.255.252
+ tunnel source GigabitEthernet0/2
+ tunnel destination <IP_PUBLICO_RT1-ZG>
+ no shutdown
+exit
+
+interface Tunnel203
+ description GRE/IPsec Tunnel Pula-Split
+ ip address 10.0.0.9 255.255.255.252
+ tunnel source GigabitEthernet0/2
+ tunnel destination <IP_PUBLICO_RT1-ST>
+ no shutdown
+exit
+
+! =====================================================================
+! F. REMOVER ROUTING ESTATICO SRWE E CONFIGURAR OSPF 100
+! =====================================================================
+
+no ip route 172.20.0.0 255.255.248.0 10.0.0.1
+no ip route 172.20.0.0 255.255.248.0 10.0.0.10 200
+no ip route 172.20.12.0 255.255.254.0 10.0.0.10
+no ip route 172.20.12.0 255.255.254.0 10.0.0.1 200
+
+! Remover as rotas IPv6 estáticas inter-site antigas do SRWE:
+no ipv6 route 2001:A::/61 GigabitEthernet0/1.102 FE80::102:1
+no ipv6 route 2001:A::/61 GigabitEthernet0/1.203 FE80::203:3 200
+no ipv6 route 2001:C::/61 GigabitEthernet0/1.203 FE80::203:3
+no ipv6 route 2001:C::/61 GigabitEthernet0/1.102 FE80::102:1 200
+
+! A rota por omissão aponta para o gateway recebido por DHCP.
+! Substituir pelo gateway REAL mostrado por "show dhcp lease".
+ip route 0.0.0.0 0.0.0.0 <GATEWAY_DHCP_ISEP>
+
+router ospf 100
+ router-id 2.2.2.2
+ passive-interface default
+ no passive-interface Tunnel102
+ no passive-interface Tunnel203
+ network 172.20.8.0 0.0.0.255 area 0
+ network 172.20.9.0 0.0.0.255 area 0
+ network 172.20.10.0 0.0.0.127 area 0
+ network 172.20.10.128 0.0.0.127 area 0
+ network 172.20.11.0 0.0.0.63 area 0
+ network 172.20.11.64 0.0.0.31 area 0
+ network 172.20.11.96 0.0.0.7 area 0
+ network 172.20.11.104 0.0.0.7 area 0
+ network 10.0.0.0 0.0.0.3 area 0
+ network 10.0.0.8 0.0.0.3 area 0
+ default-information originate
+exit
+
+! =====================================================================
+! G. NAT DINAMICO PARA AS REDES INTERNAS
+!    ACL cobre 172.20.0.0/20 (redes 172.20.0.0 a 172.20.15.255).
+!    NAT inside nas VLANs LAN; outside na interface Internet.
+! =====================================================================
+
+ip access-list standard NAT-ACL-PL
+ permit 172.20.0.0 0.0.15.255
+exit
+
+interface GigabitEthernet0/1.5
+ ip nat inside
+exit
+interface GigabitEthernet0/1.6
+ ip nat inside
+exit
+interface GigabitEthernet0/1.30
+ ip nat inside
+exit
+interface GigabitEthernet0/1.40
+ ip nat inside
+exit
+interface GigabitEthernet0/1.50
+ ip nat inside
+exit
+interface GigabitEthernet0/1.60
+ ip nat inside
+exit
+
+interface GigabitEthernet0/2
+ ip nat outside
+exit
+
+ip nat inside source list NAT-ACL-PL interface GigabitEthernet0/2 overload
+
+! =====================================================================
+! H. ACLs DE ACESSO - GUESTS E VOIP
+!    Guests: bloquear acesso às redes privadas da empresa, permitir
+!    restantes destinos (Internet).
+!    VoIP: permitir redes internas da empresa, bloquear restantes
+!    destinos (incluindo Internet).
+! =====================================================================
+
+ip access-list extended ACL-GUESTS-PL
+ deny ip 172.20.11.0 0.0.0.63 172.20.0.0 0.0.15.255
+ permit ip 172.20.11.0 0.0.0.63 any
+exit
+
+ip access-list extended ACL-VOIP-PL
+ permit ip 172.20.11.64 0.0.0.31 172.20.0.0 0.0.15.255
+ deny ip 172.20.11.64 0.0.0.31 any
+exit
+
+interface GigabitEthernet0/1.60
+ ip access-group ACL-GUESTS-PL in
+exit
+
+interface GigabitEthernet0/1.40
+ ip access-group ACL-VOIP-PL in
+exit
+
+! =====================================================================
+! I. CME / TELEFONIA - RT1-Pl É CALL MANAGER DE PULA
+!    A VLAN 40 usa gateway/source-address 172.20.11.65.
+!    Preencher extensoes e MACs conforme os telefones/topologia.
+! =====================================================================
+
+telephony-service
+ max-ephones 64
+ max-dn 128
+ ip source-address 172.20.11.65 port 2000
+ load 7912 CP7912080004SCCP080108A.sbin
+ create cnf-files
+exit
+
+! Exemplos estruturais - substituir extensoes pelos valores da topologia:
+! ephone-dn 1
+!  number <EXTENSAO_TELEFONE_1>
+! exit
+! ephone-dn 2
+!  number <EXTENSAO_TELEFONE_2>
+! exit
+!
+! ephone 1
+!  mac-address <MAC_TELEFONE_1>
+!  type 7912
+!  button 1:1
+! exit
+! ephone 2
+!  mac-address <MAC_TELEFONE_2>
+!  type 7912
+!  button 1:2
+! exit
+
+! Os dial-peers devem usar os enderecos internos dos túneis:
+! Zagreb visto de Pula = 10.0.0.1
+! Split visto de Pula  = 10.0.0.10
+! Ajustar destination-pattern segundo o plano de numeracao:
+!
+! dial-peer voice 100 voip
+!  description Chamadas para Zagreb
+!  destination-pattern <PADRAO_ZAGREB>
+!  session target ipv4:10.0.0.1
+! exit
+!
+! dial-peer voice 300 voip
+!  description Chamadas para Split
+!  destination-pattern <PADRAO_SPLIT>
+!  session target ipv4:10.0.0.10
+! exit
+
+! =====================================================================
+! J. NTP - RESTANTES EQUIPAMENTOS SINCRONIZAM COM RT1-Zg
+!    Endereco RT1-Zg obtido da configuracao SRWE fornecida: 172.20.7.97
+! =====================================================================
+
+ntp server 172.20.7.97
+
+! =====================================================================
+! K. SNMP E SYSLOG
+!    Substituir IP_SERVER1 pelo endereço atribuido ao Server 1.
+! =====================================================================
+
+ip access-list standard ACL-SNMP-SERVER1
+ permit host <IP_SERVER1>
+ deny any
+exit
+
+snmp-server community cisco RO ACL-SNMP-SERVER1
+logging <IP_SERVER1>
+logging trap informational
+
+! =====================================================================
+! L. RESTRICAO SSH - APENAS ADMIN E STAFF
+!    Substituir as redes/masks pelos prefixos ADMIN e STAFF reais.
+!    Aplicar a ACL nas linhas VTY.
+! =====================================================================
+
+ip access-list standard ACL-SSH-ADMIN-STAFF
+ permit <REDE_ADMIN> <WILDCARD_ADMIN>
+ permit <REDE_STAFF> <WILDCARD_STAFF>
+ deny any
+exit
+
+line vty 0 15
+ access-class ACL-SSH-ADMIN-STAFF in
+ transport input ssh
+ login local
+exit
+
+end
+copy running-config startup-config
+
+! =====================================================================
+! VERIFICACAO
+! =====================================================================
+! show ip interface brief
+! show dhcp lease
+! show ip route
+! show crypto isakmp sa
+! show crypto ipsec sa
+! show interface tunnel102
+! show interface tunnel203
+! show ip ospf neighbor
+! show ip route ospf
+! show ip nat translations
+! show ip nat statistics
+! show telephony-service
+! show ephone registered
+! show ntp status
+! show logging
+! show snmp
+!
+! Antes de testar:
+! - VLAN 40 tem de existir no SW1-Pl e estar permitida no trunk.
+! - G0/2 tem de obter DHCP e ter conectividade com os peers publicos.
+! - Os outros routers têm de ter túneis correspondentes e chaves iguais.
+! - Os IPs publicos dos peers têm de corresponder aos DHCP leases atuais.
+! - Verificar se o IOS/Packet Tracer suporta os comandos IPsec indicados.
+!
+! FIM
