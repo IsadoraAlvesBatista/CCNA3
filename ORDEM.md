@@ -18,14 +18,16 @@ Os ficheiros a colar são os `FINAL` de cada pasta. Cada um tem tudo, da config 
 
 ## Cablagem (dos desenhos do lab)
 
+Etiquetas no rack: RT1-Zg = RT1.2, DHCP-SRV = RT1.3, MLS1 = SW6.1, MLS2 = SW6.2, SW1-Zg = SW6.4, SW2-Zg = SW6.5, RT1-Pl = RT6.1, SW1-Pl = SW4.3, RT1-St = RT1.1, SW1-St = SW4.4.
+
 | Local | Ligação |
 |---|---|
 | Zagreb | RT1-Zg G0/0 ↔ MLS1 Fa0/1, RT1-Zg G0/1 ↔ MLS2 Fa0/1, RT1-Zg G0/2 ↔ ISEP |
 | Zagreb | MLS1 ↔ MLS2 (Fa0/2-3, Po1) |
 | Zagreb | MLS1 Fa0/4 ↔ SW2 G0/1, MLS1 Fa0/5 ↔ SW1 G0/2, MLS2 Fa0/4 ↔ SW1 G0/1, MLS2 Fa0/5 ↔ SW2 G0/2 |
-| Zagreb | SW1 Fa0/1 ↔ DHCP-SRV G0/0, SW1 Fa0/2 ↔ Server 1 (LibreNMS), SW1 Fa0/10 ↔ IP Phone ↔ PC1, SW2 Fa0/20 ↔ IP Phone ↔ PC2 |
+| Zagreb | SW1 Fa0/2 ↔ Server 1 (LibreNMS), SW1 Fa0/3 ↔ DHCP-SRV G0/0, SW1 Fa0/10 ↔ IP Phone ↔ PC1, SW2 Fa0/20 ↔ IP Phone ↔ PC2 |
 | Pula | RT1-Pl G0/1 ↔ SW1-Pl Fa0/2, RT1-Pl G0/2 ↔ ISEP, SW1-Pl Fa0/1 ↔ PC3, SW1-Pl Fa0/16 ↔ IP Phone |
-| Split | RT1-St G0/1 ↔ SW1-St Fa0/2, RT1-St G0/2 ↔ ISEP, SW1-St Fa0/1 ↔ PC4, SW1-St Fa0/16 ↔ IP Phone |
+| Split | RT1-St G0/0/1 ↔ SW1-St Fa0/2, RT1-St G0/0/2 ↔ ISEP, SW1-St Fa0/1 ↔ PC4, SW1-St Fa0/16 ↔ IP Phone |
 
 ## Passo 0: consola
 
@@ -61,7 +63,9 @@ show ip interface brief
 show dhcp lease
 ```
 
-Anotar o IP da G0/2 de cada um e substituir nos 3 ficheiros dos routers:
+No RT1-St a porta de Internet é a **GigabitEthernet0/0/2** (não G0/2).
+
+Anotar o IP da porta de Internet de cada um e substituir nos 3 ficheiros dos routers:
 
 | Placeholder | Router |
 |---|---|
@@ -147,12 +151,12 @@ A partir do PC1 (VLAN 20 ADMIN): `ansible/README.md`.
 
 ## Diferenças em relação ao README e aos ficheiros antigos
 
-- **Cablagem**: nos SW1-Pl/SW1-St o trunk para o router está na **Fa0/2** (era Fa0/1) e o telefone na **Fa0/16** (estava em shutdown). O MLS1 tem portas **Fa0/x** (era Gi1/0/x).
+- **Cablagem**: nos SW1-Pl/SW1-St o trunk para o router está na **Fa0/2** (era Fa0/1) e o telefone na **Fa0/16** (estava em shutdown). O MLS1 tem portas **Fa0/x** (era Gi1/0/x). O DHCP-SRV está na **Fa0/3** do SW1-Zg (era Fa0/1). O RT1-St usa **Gi0/0/1** (LAN) e **Gi0/0/2** (Internet).
 - **CME de Zagreb**: o `ip source-address` e a `option 150` são o **172.20.7.36** (o DHCP-SRV). Com o 172.20.0.3 (vIP HSRP dos MLS) os telefones não registam.
 - **Dial-peers**: as filiais apontam para o CME de Zagreb (172.20.7.36), não para o RT1-Zg (10.0.0.1 / 10.0.0.5).
 - **NTP**: os SW1-Pl/SW1-St sincronizam com o RT1-Zg (172.20.7.97), como pede a Parte 8b (antes apontavam para o router local).
 - **NAT**: a mesma ACL `NAT-ACL` (172.20.0.0/20) nos 3 routers, como pede a Parte 6a, com os túneis como `inside`.
 - **OSPF**: `network <IP da interface> 0.0.0.0`, como pede a Parte 5b.
 - **SSH no DHCP-SRV**: a ACL deixa entrar SSH de fora (ISEP) por causa do port forwarding da Parte 6d. Dentro da empresa continua a ser só ADMIN/STAFF.
-- **DAI no SW1-Zg**: a Fa0/2 (Server 1, IP fixo) é `ip arp inspection trust`. Sem isso, o LibreNMS ficava sem ARP na VLAN 10.
+- **DAI no SW1-Zg**: a Fa0/2 (Server 1) e a Fa0/3 (DHCP-SRV), ambas com IP fixo, são `ip arp inspection trust`. Sem isso, o LibreNMS ficava sem ARP na VLAN 10.
 - **Pula**: a Communication é a **Loopback2** (a Loopback1 era a Design, que foi removida).

@@ -1,4 +1,4 @@
-! RT1-Pl - CONFIG FINAL ENSA
+! RT1-Pl (2911, etiqueta RT6.1) - CONFIG FINAL ENSA
 ! ============================================================
 ! CABLAGEM (desenho do lab):
 !   G0/1 -> SW1-Pl Fa0/2 (trunk, subinterfaces) | G0/2 -> ISEP ACADEMY (DHCP)

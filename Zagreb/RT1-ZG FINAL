@@ -1,4 +1,4 @@
-! RT1-Zg (2911) - CONFIG FINAL ENSA
+! RT1-Zg (2911, etiqueta RT1.2) - CONFIG FINAL ENSA
 ! ============================================================
 ! CABLAGEM (desenho do lab):
 !   G0/0 -> MLS1-Zg Fa0/1 | G0/1 -> MLS2-Zg Fa0/1 | G0/2 -> ISEP ACADEMY (DHCP)

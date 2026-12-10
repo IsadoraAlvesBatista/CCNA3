@@ -477,7 +477,7 @@ E, no RT1-Zg, as rotas IPv6 para os MLS (`FE80::11` e `FE80::22`) não mudam.
     - criar pools DHCPv4 e DHCPv6 de VoIP em RT1-Pl (172.20.11.64/27, gw 172.20.11.65) e RT1-St (172.20.13.64/26, gw 172.20.13.65), com `ipv6 dhcp server` e as flags `nd` na `Gig0/1.40`;
     - acrescentar `40` ao `ip dhcp snooping vlan` dos SW1-Pl e SW1-St;
     - atualizar os pools que apontavam para a rede Design, se existirem.
-- No RT1-Pl e RT1-St os nomes `Gig0/1` (LAN) e `Gig0/2` (Internet) seguem este documento. Nos ficheiros do CCNA2 para o 4221 a LAN era `Gi0/0/1`: usa o mesmo nome que tens fisicamente.
+- No RT1-Pl os nomes são `Gig0/1` (LAN) e `Gig0/2` (Internet). No RT1-St (RT1.1 no rack) são `Gig0/0/1` (LAN) e `Gig0/0/2` (Internet): ver `Split/RT1-ST FINAL`.
 
 
 ---
@@ -1403,7 +1403,7 @@ O LibreNMS associa cada mensagem de syslog ao equipamento pelo IP de origem. Por
 | WLC1-Zg | management | 172.20.7.6 | Zagreb |
 | RT1-Pl | GigabitEthernet0/1.6 | 172.20.11.105 | Pula |
 | SW1-Pl | Vlan6 | 172.20.11.106 | Pula |
-| RT1-St | GigabitEthernet0/1.6 | 172.20.13.233 | Split |
+| RT1-St | GigabitEthernet0/0/1.6 | 172.20.13.233 | Split |
 | SW1-St | Vlan6 | 172.20.13.234 | Split |
 
 O SW0 deixou de existir no CCNA3 (a ligação entre localizações passou a ser a Internet), por isso não entra.
@@ -1647,8 +1647,8 @@ Todas as redes internas cabem em **172.20.0.0/16**. Os túneis ficam em **10.0.0
 
 | Requisito | Tipo | Onde | Direção |
 |---|---|---|---|
-| a. GUESTS só Internet | Extended | MLS1-Zg e MLS2-Zg `Vlan60`; RT1-Pl `Gig0/1.60`; RT1-St `Gig0/1.60` | in |
-| b. VoIP sem Internet | Extended | MLS1-Zg e MLS2-Zg `Vlan40`; RT1-Pl `Gig0/1.40`; RT1-St `Gig0/1.40` | in |
+| a. GUESTS só Internet | Extended | MLS1-Zg e MLS2-Zg `Vlan60`; RT1-Pl `Gig0/1.60`; RT1-St `Gig0/0/1.60` | in |
+| b. VoIP sem Internet | Extended | MLS1-Zg e MLS2-Zg `Vlan40`; RT1-Pl `Gig0/1.40`; RT1-St `Gig0/0/1.40` | in |
 | c. SNMP só do Server 1 | Standard | `snmp-server community` em todos os equipamentos (+ WLC) | - |
 | d. SSH só de ADMIN e STAFF | Standard | `line vty 0 15` (`access-class`) em todos os equipamentos | in |
 
@@ -1726,7 +1726,7 @@ ip access-list extended GUESTS-ST-IN
  permit ip 172.20.13.192 0.0.0.31 any
 exit
 
-interface GigabitEthernet0/1.60
+interface GigabitEthernet0/0/1.60
  ip access-group GUESTS-ST-IN in
 exit
 
@@ -1824,7 +1824,7 @@ ip access-list extended VOIP-ST-IN
  deny ip any any
 exit
 
-interface GigabitEthernet0/1.40
+interface GigabitEthernet0/0/1.40
  ip access-group VOIP-ST-IN in
 exit
 

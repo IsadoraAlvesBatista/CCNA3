@@ -1,15 +1,14 @@
-! RT1-St - CONFIG FINAL ENSA
+! RT1-St (etiqueta RT1.1, portas Gi0/0/x) - CONFIG FINAL ENSA
 ! ============================================================
 ! CABLAGEM (desenho do lab):
-!   G0/1 -> SW1-St Fa0/2 (trunk, subinterfaces) | G0/2 -> ISEP ACADEMY (DHCP)
+!   G0/0/1 -> SW1-St Fa0/2 (trunk, subinterfaces) | G0/0/2 -> ISEP ACADEMY (DHCP)
 ! ANTES DE COLAR:
 !   - Substituir <IP_PUB_ZG>, <IP_PUB_PL>, <IP_PUB_ST> pelos IPs que o DHCP da
-!     ISEP deu a G0/2 de cada router (show ip interface brief)
+!     ISEP deu a porta de Internet de cada router (show ip interface brief)
 !   - Substituir <MAC_TEL_ST> pelo MAC do IP Phone (SW1-St Fa0/16),
 !     formato MMMM.MMMM.MMMM
 !   - Ficheiro CP7912080004SCCP080108A.sbin na flash (ver ORDEM.md) antes da Parte 7
-! Se o router for um 4221 (portas Gi0/0/x), trocar GigabitEthernet0/1 e 0/2
-! pelos nomes reais (show ip interface brief).
+! Confirmar os nomes das portas com "show ip interface brief" antes de colar.
 ! ============================================================
 
 ! ---- Parte 1: limpar e reiniciar (executar A PARTE) ----
@@ -60,12 +59,12 @@ clock summer-time WEST recurring last Sun Mar 1:00 last Sun Oct 2:00
 ! ---- Parte 3: interfaces (VLAN 40 VoIP substitui a loopback Design) ----
 ipv6 unicast-routing
 
-interface GigabitEthernet0/1
+interface GigabitEthernet0/0/1
  description Trunk to SW1-St Fa0/2
  no ip address
  no shutdown
 exit
-interface GigabitEthernet0/1.5
+interface GigabitEthernet0/0/1.5
  description APs VLAN 5
  encapsulation dot1Q 5
  ip address 172.20.13.225 255.255.255.248
@@ -73,7 +72,7 @@ interface GigabitEthernet0/1.5
  ipv6 address FE80::5 link-local
  no shutdown
 exit
-interface GigabitEthernet0/1.6
+interface GigabitEthernet0/0/1.6
  description Management VLAN 6
  encapsulation dot1Q 6
  ip address 172.20.13.233 255.255.255.248
@@ -81,7 +80,7 @@ interface GigabitEthernet0/1.6
  ipv6 address FE80::6 link-local
  no shutdown
 exit
-interface GigabitEthernet0/1.30
+interface GigabitEthernet0/0/1.30
  description Staff VLAN 30
  encapsulation dot1Q 30
  ip address 172.20.12.1 255.255.255.128
@@ -89,7 +88,7 @@ interface GigabitEthernet0/1.30
  ipv6 address FE80::30 link-local
  no shutdown
 exit
-interface GigabitEthernet0/1.40
+interface GigabitEthernet0/0/1.40
  description VoIP VLAN 40 (ex-Design)
  encapsulation dot1Q 40
  ip address 172.20.13.65 255.255.255.192
@@ -97,7 +96,7 @@ interface GigabitEthernet0/1.40
  ipv6 address FE80::40 link-local
  no shutdown
 exit
-interface GigabitEthernet0/1.50
+interface GigabitEthernet0/0/1.50
  description Wireless-St VLAN 50
  encapsulation dot1Q 50
  ip address 172.20.12.129 255.255.255.128
@@ -105,7 +104,7 @@ interface GigabitEthernet0/1.50
  ipv6 address FE80::50 link-local
  no shutdown
 exit
-interface GigabitEthernet0/1.60
+interface GigabitEthernet0/0/1.60
  description Guests-St VLAN 60
  encapsulation dot1Q 60
  ip address 172.20.13.193 255.255.255.224
@@ -113,7 +112,7 @@ interface GigabitEthernet0/1.60
  ipv6 address FE80::60 link-local
  no shutdown
 exit
-interface GigabitEthernet0/2
+interface GigabitEthernet0/0/2
  description Internet Connection - ISEP ACADEMY
  ip address dhcp
  no shutdown
@@ -183,22 +182,22 @@ ipv6 dhcp pool VOIP-ST-V6
  dns-server 2001:4860:4860::8888
  domain-name isepacademy.ccna.itn.com
 exit
-interface GigabitEthernet0/1.30
+interface GigabitEthernet0/0/1.30
  ipv6 dhcp server STAFF-ST-V6
  ipv6 nd managed-config-flag
  ipv6 nd other-config-flag
 exit
-interface GigabitEthernet0/1.50
+interface GigabitEthernet0/0/1.50
  ipv6 dhcp server WIRELESS-ST-V6
  ipv6 nd managed-config-flag
  ipv6 nd other-config-flag
 exit
-interface GigabitEthernet0/1.60
+interface GigabitEthernet0/0/1.60
  ipv6 dhcp server GUESTS-ST-V6
  ipv6 nd managed-config-flag
  ipv6 nd other-config-flag
 exit
-interface GigabitEthernet0/1.40
+interface GigabitEthernet0/0/1.40
  ipv6 dhcp server VOIP-ST-V6
  ipv6 nd managed-config-flag
  ipv6 nd other-config-flag
@@ -238,7 +237,7 @@ crypto map CROATIA 20 ipsec-isakmp
  match address VPN-ST-PL
 exit
 
-interface GigabitEthernet0/2
+interface GigabitEthernet0/0/2
  crypto map CROATIA
 exit
 
@@ -248,7 +247,7 @@ interface Tunnel103
  ipv6 address FE80::3:1 link-local
  ip mtu 1400
  ip tcp adjust-mss 1360
- tunnel source GigabitEthernet0/2
+ tunnel source GigabitEthernet0/0/2
  tunnel destination <IP_PUB_ZG>
  no shutdown
 exit
@@ -258,7 +257,7 @@ interface Tunnel203
  ipv6 address FE80::3:2 link-local
  ip mtu 1400
  ip tcp adjust-mss 1360
- tunnel source GigabitEthernet0/2
+ tunnel source GigabitEthernet0/0/2
  tunnel destination <IP_PUB_PL>
  no shutdown
 exit
@@ -294,22 +293,22 @@ ipv6 route 2001:B::/61 Tunnel103 FE80::1:3 200
 ip access-list standard NAT-ACL
  permit 172.20.0.0 0.0.15.255
 exit
-interface GigabitEthernet0/1.5
+interface GigabitEthernet0/0/1.5
  ip nat inside
 exit
-interface GigabitEthernet0/1.6
+interface GigabitEthernet0/0/1.6
  ip nat inside
 exit
-interface GigabitEthernet0/1.30
+interface GigabitEthernet0/0/1.30
  ip nat inside
 exit
-interface GigabitEthernet0/1.40
+interface GigabitEthernet0/0/1.40
  ip nat inside
 exit
-interface GigabitEthernet0/1.50
+interface GigabitEthernet0/0/1.50
  ip nat inside
 exit
-interface GigabitEthernet0/1.60
+interface GigabitEthernet0/0/1.60
  ip nat inside
 exit
 interface Tunnel103
@@ -318,10 +317,10 @@ exit
 interface Tunnel203
  ip nat inside
 exit
-interface GigabitEthernet0/2
+interface GigabitEthernet0/0/2
  ip nat outside
 exit
-ip nat inside source list NAT-ACL interface GigabitEthernet0/2 overload
+ip nat inside source list NAT-ACL interface GigabitEthernet0/0/2 overload
 
 ! ---- Parte 8: NTP (servidor de Zagreb) ----
 ntp server 172.20.7.97
@@ -334,14 +333,14 @@ exit
 snmp-server community cisco RO SNMP-ACL
 snmp-server location Split
 snmp-server contact admin@isepacademy.ccna.itn.com
-snmp-server trap-source GigabitEthernet0/1.6
+snmp-server trap-source GigabitEthernet0/0/1.6
 snmp-server host 172.20.7.37 version 2c cisco
 snmp-server enable traps
 snmp-server ifindex persist
 service timestamps log datetime msec localtime show-timezone
 logging on
 logging trap informational
-logging source-interface GigabitEthernet0/1.6
+logging source-interface GigabitEthernet0/0/1.6
 logging host 172.20.7.37
 
 ! ---- Parte 10a: GUESTS so Internet ----
@@ -360,7 +359,7 @@ ipv6 access-list GUESTS-V6-ACL
  deny ipv6 any 2001:C::/61
  permit ipv6 any any
 exit
-interface GigabitEthernet0/1.60
+interface GigabitEthernet0/0/1.60
  ip access-group GUESTS-ACL in
  ipv6 traffic-filter GUESTS-V6-ACL in
 exit
@@ -374,7 +373,7 @@ ip access-list extended VOIP-ACL
  remark Internet bloqueada
  deny ip any any log
 exit
-interface GigabitEthernet0/1.40
+interface GigabitEthernet0/0/1.40
  ip access-group VOIP-ACL in
 exit
 
@@ -439,8 +438,8 @@ copy running-config startup-config
 ! SO SE PARTISTE DA CONFIG DO SRWE (em vez do erase):
 ! ============================================================
 ! configure terminal
-! no interface GigabitEthernet0/2.103
-! no interface GigabitEthernet0/2.203
+! no interface GigabitEthernet0/0/2.103
+! no interface GigabitEthernet0/0/2.203
 ! no interface Loopback1
 ! no ip route 172.20.0.0 255.255.248.0 10.0.0.5
 ! no ip route 172.20.0.0 255.255.248.0 10.0.0.9 200

@@ -1,6 +1,6 @@
-! DHCP-SRV (router 2911 a fazer de servidor) - CONFIG FINAL ENSA
+! DHCP-SRV (router etiqueta RT1.3 a fazer de servidor) - CONFIG FINAL ENSA
 ! ============================================================
-! CABLAGEM (desenho do lab): G0/0 -> SW1-Zg Fa0/1 (VLAN 10 Servers)
+! CABLAGEM (desenho do lab): G0/0 -> SW1-Zg Fa0/3 (VLAN 10 Servers)
 ! Papeis: servidor DHCPv4/DHCPv6 de Zagreb, servidor http/https/ssh (port
 !         forwarding no RT1-Zg) e Call Manager (CME) de Zagreb.
 ! ANTES DE COLAR A PARTE 7:
@@ -57,7 +57,7 @@ clock summer-time WEST recurring last Sun Mar 1:00 last Sun Oct 2:00
 ! ---- Interface e rota por defeito (servidor, nao faz routing dinamico) ----
 ipv6 unicast-routing
 interface GigabitEthernet0/0
- description Connection to SW1-Zg Fa0/1 (Servers VLAN 10)
+ description Connection to SW1-Zg Fa0/3 (Servers VLAN 10)
  ip address 172.20.7.36 255.255.255.224
  ipv6 address 2001:A:0:6::5/64
  ipv6 address FE80::36 link-local
