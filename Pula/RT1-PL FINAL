@@ -3,7 +3,7 @@
 ! CABLAGEM (desenho do lab):
 !   G0/1 -> SW1-Pl Fa0/2 (trunk, subinterfaces) | G0/2 -> ISEP ACADEMY (DHCP)
 ! IPs publicos (DHCP da ISEP, confirmados no lab): ZG 172.16.200.51,
-!   PL 172.16.200.48, ST 172.16.200.49, gateway 172.16.200.254.
+!   PL 172.16.200.52, ST 172.16.200.49, gateway 172.16.200.254.
 !   Se o DHCP mudar algum, trocar nas chaves ISAKMP, ACLs VPN, peers e tuneis.
 ! FALTA SO: <MAC_TEL_PL> = MAC do IP Phone (no SW1-Pl:
 !   show mac address-table interface fa0/16, entrada na VLAN 40), formato MMMM.MMMM.MMMM
@@ -220,11 +220,11 @@ crypto ipsec transform-set TSET esp-aes 128 esp-sha-hmac
 exit
 
 ip access-list extended VPN-PL-ZG
- permit gre host 172.16.200.48 host 172.16.200.51
+ permit gre host 172.16.200.52 host 172.16.200.51
  deny ip any any
 exit
 ip access-list extended VPN-PL-ST
- permit gre host 172.16.200.48 host 172.16.200.49
+ permit gre host 172.16.200.52 host 172.16.200.49
  deny ip any any
 exit
 
