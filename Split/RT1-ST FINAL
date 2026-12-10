@@ -1,5 +1,6 @@
 ! RT1-St (ISR 4451 / IOS-XE, etiqueta RT1.1, portas Gi0/0/x) - CONFIG FINAL ENSA
-! Telefonia (CME) neste router: confirmar a licenca de voz com "show license summary"
+! Licencas no 4451 ("show version", parte "Technology Package License"):
+!   securityk9 (IPsec, Parte 4) e uck9 (telefonia, Parte 7)
 ! ============================================================
 ! CABLAGEM (desenho do lab):
 !   G0/0/1 -> SW1-St Fa0/2 (trunk, subinterfaces) | G0/0/2 -> ISEP ACADEMY (DHCP)
@@ -17,7 +18,8 @@
 ! erase startup-config
 ! reload
 
-! ============ A PARTIR DAQUI COLAR TUDO DE UMA VEZ ============
+! ============ A PARTIR DAQUI COLAR BLOCO A BLOCO (um "! ----" de cada vez) ============
+! Na consola a 9600 baud, colar tudo de uma vez pode comer caracteres.
 
 ! ---- Base (SRWE) ----
 enable
@@ -415,6 +417,21 @@ ephone 1
  button 1:1
 exit
 
+! Chamadas entre CMEs (H.323). O IOS-XE recusa por defeito chamadas de IPs
+! que nao conhece (as de Pula chegam com o IP do tunel 10.0.0.9): confiar nas
+! redes da empresa e nos tuneis.
+voice service voip
+ ip address trusted list
+  ipv4 172.20.0.0 255.255.240.0
+  ipv4 10.0.0.0 255.255.255.240
+ exit
+exit
+! As chamadas que saem de Split usam sempre 172.20.13.65 como origem
+! (e o IP que Zagreb e Pula tem nas dial-peers deles)
+interface GigabitEthernet0/0/1.40
+ h323-gateway voip bind srcaddr 172.20.13.65
+exit
+
 dial-peer voice 1000 voip
  description OUTGOING CALLS TO ZAGREB
  destination-pattern 1...
@@ -464,5 +481,7 @@ copy running-config startup-config
 ! show telephony-service
 ! show ephone registered
 ! show dial-peer voice summary
+! show voice service voip | section trusted
+! show license summary
 ! show ntp associations
 ! show logging
