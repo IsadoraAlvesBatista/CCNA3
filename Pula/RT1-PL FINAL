@@ -264,7 +264,8 @@ interface Tunnel203
 exit
 
 ! ---- Parte 5: OSPF 100 + default route do DHCP ----
-ip route 0.0.0.0 0.0.0.0 dhcp
+! gateway da ISEP (show dhcp lease); a rota instalada pelo DHCP tem AD 254
+ip route 0.0.0.0 0.0.0.0 172.16.200.254
 
 router ospf 100
  router-id 2.2.2.2
@@ -413,6 +414,16 @@ ephone 1
  mac-address <MAC_TEL_PL>
  type 7912
  button 1:1
+exit
+
+voice service voip
+ ip address trusted list
+  ipv4 172.20.0.0 255.255.240.0
+  ipv4 10.0.0.0 255.255.255.240
+ exit
+exit
+interface GigabitEthernet0/1.40
+ h323-gateway voip bind srcaddr 172.20.11.65
 exit
 
 dial-peer voice 1000 voip
