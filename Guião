@@ -1,0 +1,1361 @@
+# GUIÃO DE EXECUÇÃO — LABORATÓRIO FINAL CCNA ENSA
+
+**Manual passo a passo de configuração, implementação e validação**
+
+## 1. Objetivo do laboratório
+
+O objetivo deste laboratório é implementar e configurar uma rede empresarial com três localizações:
+
+- **Zagreb:** sede da empresa.
+- **Pula:** primeira filial.
+- **Split:** segunda filial.
+
+A rede deverá permitir a comunicação entre todas as localizações, disponibilizar acesso à Internet, garantir serviços de telefonia IP, implementar monitorização centralizada e aplicar mecanismos de segurança.
+
+Este guião apresenta a ordem recomendada para executar o laboratório, identificando os equipamentos envolvidos, as tarefas a realizar e os testes necessários.
+
+**Regra importante:** não avances para a fase seguinte sem confirmar que os testes da fase atual funcionam.
+
+---
+
+# 2. Identificação dos equipamentos
+
+Antes de começar, é importante saber que equipamentos vais configurar e qual a sua função.
+
+| Localização | Equipamentos | Função |
+|---|---|---|
+| Zagreb | RT1-Zg | Router principal e ligação à Internet |
+| Zagreb | DHCP-SRV | Servidor DHCP e Call Manager Express |
+| Zagreb | MLS1-Zg e MLS2-Zg | Switching de camada 3 e encaminhamento interno |
+| Zagreb | SW1-Zg e SW2-Zg | Switching de acesso |
+| Zagreb | WLC1-Zg | Gestão da rede wireless |
+| Zagreb | AP1-Zg | Ponto de acesso wireless |
+| Zagreb | Server 1 | Monitorização com LibreNMS e Syslog |
+| Pula | RT1-Pl | Router da filial |
+| Pula | SW1-Pl | Switch de acesso |
+| Pula | AP1-Pl | Ponto de acesso wireless |
+| Split | RT1-St | Router da filial |
+| Split | SW1-St | Switch de acesso |
+| Split | AP1-St | Ponto de acesso wireless |
+
+**Equipamentos terminais:** 5 PCs, 2 laptops wireless e 4 telefones IP, conforme os recursos indicados no enunciado.
+
+## 3. Ordem de execução
+
+| Fase | Trabalho | Parte ENSA |
+|---|---|---|
+| 0 | Preparação e limpeza dos equipamentos | 1 e 2 |
+| 1 | Configuração base, VLANs e switching | 2 e 3 |
+| 2 | Ligação à Internet e túneis VPN | 3 e 4 |
+| 3 | Routing e NAT | 5 e 6 |
+| 4 | Configuração wireless | Integração da infraestrutura |
+| 5 | Telefonia IP | 7 |
+| 6 | NTP, Syslog, SNMP e segurança | 8, 9 e 10 |
+| 7 | Testes finais e backup | 11 (extra) |
+
+---
+
+# FASE 0 — PREPARAÇÃO E LIMPEZA DOS EQUIPAMENTOS
+
+**Objetivo:** garantir que todos os equipamentos começam com uma configuração limpa e que a topologia física está corretamente montada.
+
+**Equipamentos envolvidos:** todos os routers, switches, multilayer switches, WLC e APs.
+
+## Passo 0.1 — Verificar a topologia física
+
+Antes de configurar qualquer equipamento:
+
+1. Montar a topologia de acordo com o diagrama do enunciado ENSA.
+2. Confirmar todas as ligações Ethernet.
+3. Verificar as ligações entre routers, switches e MLS.
+4. Confirmar as ligações dos APs, PCs e telefones IP.
+5. Confirmar que os equipamentos estão ligados e operacionais.
+
+No caso dos switches de acesso, verificar as ligações previstas no guião original:
+- Fa0/1: PC.
+- Fa0/2: ligação trunk ao router.
+- Fa0/16: telefone IP.
+
+Estas portas devem ser confirmadas no diagrama e adaptadas caso a cablagem utilizada seja diferente.
+
+## Passo 0.2 — Identificar as interfaces
+
+Em cada router, executar:
+
+```cisco
+show ip interface brief
+```
+
+Este comando permite identificar as interfaces disponíveis e verificar quais estão ligadas.
+
+Atenção às diferenças entre modelos:
+- Alguns equipamentos utilizam `GigabitEthernet0/1`.
+- Outros utilizam `GigabitEthernet0/0/1`.
+
+Não copies nomes de interfaces sem confirmar primeiro o modelo.
+
+## Passo 0.3 — Limpar a configuração dos routers
+
+Em cada router:
+
+```cisco
+enable
+erase startup-config
+reload
+```
+
+Quando o equipamento perguntar se pretendes guardar as alterações, responder `no` caso não queiras preservar a configuração anterior.
+
+## Passo 0.4 — Limpar a configuração dos switches e MLS
+
+Em cada switch e MLS:
+
+```cisco
+enable
+erase startup-config
+delete flash:vlan.dat
+reload
+```
+
+Se o ficheiro `vlan.dat` não existir, continuar o processo.
+
+O objetivo é eliminar a configuração anterior e as VLANs guardadas.
+
+## Passo 0.5 — Verificar o SDM Template
+
+Nos switches compatíveis com a funcionalidade SDM:
+
+```cisco
+show sdm prefer
+```
+
+Se for necessário utilizar o template dual-stack e o equipamento o suportar:
+
+```cisco
+configure terminal
+sdm prefer dual-ipv4-and-ipv6 default
+end
+copy running-config startup-config
+reload
+```
+
+Nota: confirmar a compatibilidade do modelo. Não aplicar este comando indiscriminadamente em equipamentos que não o suportam.
+
+## Passo 0.6 — Limpar o WLC e os APs
+
+- Repor o WLC1-Zg nas configurações de fábrica.
+- Repor os três APs nas configurações de fábrica.
+- Confirmar que os equipamentos estão prontos para serem configurados novamente.
+
+O método de reposição depende do modelo e da versão do equipamento.
+
+## Verificação da fase 0
+
+- [ ] Todos os routers foram limpos e reiniciados.
+- [ ] Todos os switches e MLS foram limpos.
+- [ ] As VLANs antigas foram eliminadas.
+- [ ] O SDM Template foi verificado.
+- [ ] O WLC foi reposto.
+- [ ] Os três APs foram repostos.
+- [ ] A cablagem física está correta.
+
+---
+
+# FASE 1 — CONFIGURAÇÃO BASE, VLANs E SWITCHING
+
+**Objetivo:** preparar a rede interna de cada localização, criando as VLANs, configurando as interfaces e estabelecendo a comunicação entre os equipamentos.
+
+**Equipamentos envolvidos:** todos os switches, MLS e routers.
+
+Esta fase utiliza a configuração desenvolvida no laboratório SRWE, adaptando-a às necessidades do ENSA.
+
+## Passo 1.1 — Configuração inicial dos equipamentos
+
+Em todos os equipamentos de rede, configurar os parâmetros iniciais previstos no SRWE:
+
+- Hostname.
+- Domain name.
+- Passwords.
+- Banner de acesso.
+- Utilizadores locais.
+- SSH versão 2.
+- Endereços IP de gestão, quando aplicável.
+- Entradas `ip host`, caso estejam previstas na configuração anterior.
+
+Exemplo de hostname:
+
+```cisco
+configure terminal
+hostname RT1-Zg
+```
+
+A configuração de SSH deve incluir a criação de um utilizador local, domínio, chaves RSA e ativação de SSHv2.
+
+## Passo 1.2 — Criar as VLANs
+
+Nos switches e MLS, criar as VLANs necessárias.
+
+| VLAN | Função |
+|---|---|
+| 5 | Gestão/infraestrutura wireless |
+| 6 | Gestão dos equipamentos |
+| 7 | VLAN nativa |
+| 10 | Rede ADMIN |
+| 20 | Rede STAFF |
+| 30 | Rede de utilizadores |
+| 40 | Rede VoIP |
+| 50 | Rede Wireless |
+| 60 | Rede Guest |
+| 99 | VLAN adicional prevista no SRWE |
+
+Exemplo:
+
+```cisco
+configure terminal
+vlan 5
+ name MANAGEMENT-WIRELESS
+vlan 6
+ name MANAGEMENT
+vlan 7
+ name NATIVE
+vlan 10
+ name ADMIN
+vlan 20
+ name STAFF
+vlan 30
+ name USERS
+vlan 40
+ name VOICE
+vlan 50
+ name WIRELESS
+vlan 60
+ name GUEST
+vlan 99
+ name VLAN99
+```
+
+Os nomes são identificativos e podem ser adaptados à nomenclatura utilizada no laboratório.
+
+## Passo 1.3 — Configurar os trunks
+
+Configurar as ligações trunk entre switches, MLS e routers.
+
+Segundo o guião de base:
+- VLAN nativa 7 para ligações aos routers e MLS.
+- VLAN nativa 5 para ligações aos APs.
+- Incluir as VLANs necessárias, nomeadamente VLAN 40.
+
+Exemplo de configuração:
+
+```cisco
+interface fa0/2
+ switchport mode trunk
+ switchport trunk native vlan 7
+ switchport trunk allowed vlan 5,6,7,10,20,30,40,50,60,99
+```
+
+Adaptar a interface e a VLAN nativa ao equipamento e à ligação correspondente.
+
+## Passo 1.4 — Configurar as portas de acesso
+
+Nas portas destinadas aos PCs e telefones IP, configurar:
+
+- VLAN 30 para os PCs.
+- VLAN 40 para os telefones IP.
+
+Exemplo:
+
+```cisco
+interface fa0/16
+ switchport mode access
+ switchport access vlan 30
+ switchport voice vlan 40
+```
+
+A porta pode transportar simultaneamente o tráfego do PC e do telefone, utilizando a VLAN de dados e a VLAN de voz.
+
+## Passo 1.5 — Configurar os MLS e as interfaces de camada 3
+
+Nos MLS de Zagreb:
+
+1. Configurar as interfaces de camada 3 necessárias.
+2. Criar as SVI correspondentes às VLANs.
+3. Configurar os gateways.
+4. Ativar o encaminhamento IPv4 e IPv6 quando previsto na configuração SRWE.
+5. Configurar HSRP, caso esteja previsto na topologia.
+6. Configurar EtherChannel entre os equipamentos indicados no diagrama.
+7. Configurar Rapid-PVST.
+
+Exemplo para uma SVI:
+
+```cisco
+interface vlan 6
+ ip address <IP_DE_GESTAO> <MASCARA>
+ no shutdown
+```
+
+Os endereços devem ser retirados do plano de endereçamento desenvolvido no SRWE.
+
+## Passo 1.6 — Configurar os routers e subinterfaces
+
+Nos routers, configurar as interfaces e subinterfaces necessárias para as VLANs.
+
+O guião de base prevê as subinterfaces:
+
+- `.5`
+- `.6`
+- `.7` (nativa)
+- `.30`
+- `.40`
+- `.50`
+- `.60`
+
+Também devem ser configuradas as Loopbacks previstas na topologia.
+
+Atenção: os endereços IP e as máscaras devem respeitar o plano de endereçamento anterior.
+
+## Passo 1.7 — Configurar DHCP
+
+Configurar os serviços DHCPv4 e DHCPv6 previstos no SRWE.
+
+Para a rede VoIP, criar também uma pool específica:
+
+```cisco
+ip dhcp pool VOICE
+ network <REDE_VOIP> <MASCARA>
+ default-router <GATEWAY_VOIP>
+ option 150 ip <IP_DO_CALL_MANAGER>
+```
+
+A opção 150 indica aos telefones IP o endereço do servidor TFTP utilizado para obter os ficheiros de configuração.
+
+## Verificação da fase 1
+
+- [ ] Todas as VLANs foram criadas.
+- [ ] Os trunks estão operacionais.
+- [ ] As portas de acesso estão nas VLANs corretas.
+- [ ] A VLAN 40 está preparada para VoIP.
+- [ ] As SVI estão operacionais.
+- [ ] O EtherChannel está funcional, quando aplicável.
+- [ ] O HSRP está funcional, quando aplicável.
+- [ ] O DHCP atribui endereços corretamente.
+- [ ] Existe comunicação entre os switches e os respetivos gateways.
+
+Comandos úteis:
+
+```cisco
+show vlan brief
+show interfaces trunk
+show etherchannel summary
+show spanning-tree
+show ip interface brief
+show standby brief
+```
+
+---
+
+# FASE 2 — LIGAÇÃO À INTERNET E TÚNEIS VPN
+
+**Objetivo:** estabelecer a ligação WAN dos três locais e criar túneis GRE protegidos por IPsec, permitindo a comunicação segura entre Zagreb, Pula e Split.
+
+**Equipamentos envolvidos:** RT1-Zg, RT1-Pl e RT1-St.
+
+## Passo 2.1 — Configurar as interfaces WAN
+
+Nos três routers, configurar a interface ligada à rede ISEP ACADEMY para receber automaticamente um endereço IPv4 por DHCP.
+
+Exemplo:
+
+```cisco
+interface gigabitEthernet0/2
+ ip address dhcp
+ no shutdown
+```
+
+O nome da interface deve ser confirmado no equipamento.
+
+## Passo 2.2 — Registar os endereços públicos
+
+Depois de configurar DHCP:
+
+```cisco
+show ip interface brief
+```
+
+Registar os três endereços recebidos:
+
+| Router | Endereço WAN |
+|---|---|
+| RT1-Zg | IP atribuído por DHCP |
+| RT1-Pl | IP atribuído por DHCP |
+| RT1-St | IP atribuído por DHCP |
+
+Estes endereços serão necessários para configurar os túneis.
+
+## Passo 2.3 — Definir os endereços dos túneis
+
+O enunciado ENSA fornece as seguintes redes:
+
+| Ligação | Rede | Máscara |
+|---|---|---|
+| Zagreb – Pula | 10.0.0.0/30 | 255.255.255.252 |
+| Zagreb – Split | 10.0.0.4/30 | 255.255.255.252 |
+| Pula – Split | 10.0.0.8/30 | 255.255.255.252 |
+
+Os endereços utilizáveis são:
+
+| Ligação | Primeiro endereço | Segundo endereço |
+|---|---|---|
+| Zagreb – Pula | 10.0.0.1 | 10.0.0.2 |
+| Zagreb – Split | 10.0.0.5 | 10.0.0.6 |
+| Pula – Split | 10.0.0.9 | 10.0.0.10 |
+
+Atribuir os endereços aos dois extremos de cada túnel, sem duplicações.
+
+## Passo 2.4 — Configurar a política ISAKMP
+
+Nos routers envolvidos nas ligações VPN, utilizar os parâmetros obrigatórios:
+
+| Parâmetro | Valor |
+|---|---|
+| Policy | 100 |
+| Encryption | AES 128 |
+| Hash | SHA |
+| Authentication | Pre-shared |
+| Diffie-Hellman | Group 5 |
+
+Exemplo:
+
+```cisco
+crypto isakmp policy 100
+ encr aes
+ hash sha
+ authentication pre-share
+ group 5
+```
+
+## Passo 2.5 — Configurar as chaves de autenticação
+
+O enunciado define três chaves:
+
+| Ligação | Chave |
+|---|---|
+| Zagreb – Pula | `z4gr3bPvl4` |
+| Zagreb – Split | `z4gr3b$pl1t` |
+| Pula – Split | `Pvl4$pl1t` |
+
+Em cada router, configurar a chave correspondente ao endereço WAN do router remoto:
+
+```cisco
+crypto isakmp key <CHAVE> address <IP_WAN_REMOTO>
+```
+
+É necessário configurar as chaves dos dois extremos de cada ligação.
+
+## Passo 2.6 — Configurar o Transform Set
+
+O nome obrigatório é `TSET`.
+
+```cisco
+crypto ipsec transform-set TSET esp-aes 128 esp-sha-hmac
+```
+
+Este conjunto define a proteção IPsec com AES de 128 bits e SHA.
+
+## Passo 2.7 — Configurar os Crypto Maps
+
+O nome obrigatório do Crypto Map é `CROATIA`.
+
+Para cada peer:
+
+1. Criar uma ACL que permita o tráfego GRE entre os endereços WAN dos routers.
+2. Criar a entrada correspondente no Crypto Map.
+3. Definir o endereço do peer.
+4. Associar o Transform Set `TSET`.
+5. Associar a ACL correta.
+
+Exemplo de estrutura:
+
+```cisco
+crypto map CROATIA 10 ipsec-isakmp
+ set peer <IP_WAN_REMOTO>
+ set transform-set TSET
+ match address <ACL_GRE>
+```
+
+Repetir para os restantes peers, utilizando sequências distintas.
+
+## Passo 2.8 — Criar as interfaces Tunnel
+
+Nos routers, criar as interfaces de túnel correspondentes às ligações.
+
+Exemplo:
+
+```cisco
+interface Tunnel102
+ description TUNNEL-ZAGREB-PULA
+ ip address <IP_TUNEL_LOCAL> 255.255.255.252
+ tunnel source <INTERFACE_WAN>
+ tunnel destination <IP_WAN_REMOTO>
+```
+
+Repetir para as três ligações:
+
+- Zagreb–Pula.
+- Zagreb–Split.
+- Pula–Split.
+
+Utilizar os endereços `/30` definidos anteriormente.
+
+## Passo 2.9 — Aplicar o Crypto Map à WAN
+
+Na interface WAN de cada router:
+
+```cisco
+interface gigabitEthernet0/2
+ crypto map CROATIA
+```
+
+Confirmar que o Crypto Map contém as entradas de todos os peers necessários.
+
+## Verificação da fase 2
+
+- [ ] Os três routers receberam IP por DHCP.
+- [ ] Os IPs WAN foram registados.
+- [ ] As três redes /30 foram corretamente atribuídas.
+- [ ] A política ISAKMP 100 está configurada.
+- [ ] As três chaves foram configuradas nos extremos corretos.
+- [ ] O Transform Set `TSET` está configurado.
+- [ ] O Crypto Map `CROATIA` está aplicado às WAN.
+- [ ] Os três túneis estão operacionais.
+
+Comandos úteis:
+
+```cisco
+show ip interface brief
+show crypto isakmp sa
+show crypto ipsec sa
+```
+
+Atenção: a interface Tunnel pode não ficar operacional se o peer remoto não estiver acessível ou se existir algum erro de configuração.
+
+---
+
+# FASE 3 — ROUTING OSPF E NAT
+
+**Objetivo:** permitir que os três locais aprendam automaticamente as rotas uns dos outros e tenham acesso à Internet.
+
+**Equipamentos envolvidos:** RT1-Zg, RT1-Pl, RT1-St e, quando aplicável, MLS1-Zg e MLS2-Zg.
+
+## Passo 3.1 — Remover o routing estático IPv4 anterior
+
+Antes de implementar OSPF, remover as rotas estáticas IPv4 antigas que já não sejam necessárias.
+
+Consultar primeiro:
+
+```cisco
+show ip route
+```
+
+Depois, eliminar as rotas antigas utilizando os comandos correspondentes.
+
+Não eliminar as rotas necessárias para o funcionamento da WAN.
+
+## Passo 3.2 — Configurar OSPF
+
+O enunciado exige:
+
+- Processo OSPF 100.
+- Área 0.
+- Interfaces apropriadas incluídas no processo.
+- Utilização dos endereços das interfaces.
+
+Exemplo:
+
+```cisco
+router ospf 100
+```
+
+Configurar as interfaces internas e Tunnel na área 0, utilizando os endereços reais das interfaces.
+
+É possível utilizar:
+
+```cisco
+network <ENDERECO_DA_INTERFACE> 0.0.0.0 area 0
+```
+
+As interfaces que não devem formar vizinhanças OSPF devem ser configuradas como passive interfaces, mantendo as interfaces Tunnel e as interfaces necessárias ativas.
+
+## Passo 3.3 — Configurar a rota por omissão para a Internet
+
+Cada router deve utilizar o gateway recebido através de DHCP.
+
+Configurar a rota por omissão de acordo com o método suportado pelo equipamento e pela versão IOS.
+
+O enunciado exige uma rota estática em cada router que aponte para o gateway recebido por DHCP.
+
+## Passo 3.4 — Distribuir a rota por omissão no OSPF
+
+Nos routers que fornecem acesso à Internet, configurar:
+
+```cisco
+router ospf 100
+ default-information originate
+```
+
+Assim, os restantes routers podem aprender a rota por omissão através do OSPF.
+
+## Passo 3.5 — Rotas IPv6 herdadas do SRWE
+
+Se o plano de endereçamento e a configuração SRWE do laboratório exigirem a manutenção do routing IPv6, configurar as rotas previstas para as redes remotas.
+
+O guião original identifica:
+
+- `2001:A::/61`
+- `2001:B::/61`
+- `2001:C::/61`
+
+Estas rotas devem respeitar os túneis primários e de backup definidos na topologia, utilizando distância administrativa 200 nas rotas de backup.
+
+Nota: esta configuração é uma continuação do plano SRWE e não deve ser confundida com os requisitos IPv4 OSPF expressamente descritos na Parte 5 do ENSA.
+
+## Passo 3.6 — Configurar NAT dinâmico (PAT/Overload)
+
+O enunciado exige que todas as redes internas possam ser traduzidas para aceder à Internet.
+
+Em cada router:
+
+1. Criar uma ACL standard que permita as redes internas.
+2. Identificar as interfaces internas.
+3. Identificar a interface WAN.
+4. Configurar NAT overload.
+
+Exemplo de estrutura:
+
+```cisco
+access-list 1 permit <REDE_INTERNA> <WILDCARD>
+
+interface <INTERFACE_LAN>
+ ip nat inside
+
+interface <INTERFACE_WAN>
+ ip nat outside
+
+ip nat inside source list 1 interface <INTERFACE_WAN> overload
+```
+
+A ACL deve incluir todas as redes que necessitam de acesso à Internet, não apenas uma VLAN.
+
+## Passo 3.7 — Configurar Static NAT / Port Forwarding em Zagreb
+
+No RT1-Zg, configurar o redirecionamento de portas para o DHCP-SRV.
+
+O enunciado exige três serviços:
+
+| Serviço | Porta externa | Porta interna |
+|---|---:|---:|
+| HTTP | 80 | 80 |
+| HTTPS | 443 | 443 |
+| SSH | 22 | 22 |
+
+O endereço interno do servidor deve ser confirmado no plano de endereçamento.
+
+O guião original identifica `172.20.7.36` como endereço do DHCP-SRV.
+
+Exemplo de estrutura:
+
+```cisco
+ip nat inside source static tcp 172.20.7.36 80 interface gigabitEthernet0/2 80
+ip nat inside source static tcp 172.20.7.36 443 interface gigabitEthernet0/2 443
+ip nat inside source static tcp 172.20.7.36 22 interface gigabitEthernet0/2 22
+```
+
+No DHCP-SRV, ativar os serviços HTTP e HTTPS:
+
+```cisco
+ip http server
+ip http secure-server
+ip http authentication local
+```
+
+O SSH também deve estar devidamente configurado no servidor.
+
+## Verificação da fase 3
+
+- [ ] As rotas estáticas IPv4 antigas foram removidas.
+- [ ] O OSPF 100 está configurado.
+- [ ] As interfaces necessárias pertencem à área 0.
+- [ ] Os routers têm rota por omissão para a Internet.
+- [ ] A rota por omissão é anunciada pelo OSPF.
+- [ ] Os routers aprendem as redes remotas.
+- [ ] O NAT overload está configurado nos três routers.
+- [ ] Todas as redes internas necessárias estão autorizadas na ACL.
+- [ ] O port forwarding HTTP, HTTPS e SSH está configurado em Zagreb.
+- [ ] Os PCs conseguem aceder à Internet.
+- [ ] O servidor responde aos serviços redirecionados.
+
+Comandos úteis:
+
+```cisco
+show ip ospf neighbor
+show ip route
+show ip nat translations
+show ip nat statistics
+show access-lists
+```
+
+---
+
+# FASE 4 — CONFIGURAÇÃO WIRELESS (WLC E APs)
+
+**Objetivo:** disponibilizar conectividade wireless nas três localizações, através de um WLC centralizado em Zagreb.
+
+**Equipamentos envolvidos:** WLC1-Zg, AP1-Zg, AP1-Pl e AP1-St.
+
+Esta fase mantém a configuração wireless desenvolvida no SRWE, adaptando-a à topologia ENSA.
+
+## Passo 4.1 — Preparar o WLC
+
+1. Confirmar que o WLC está reposto de fábrica.
+2. Executar o wizard inicial.
+3. Configurar o endereço de gestão na VLAN 6.
+4. Definir o país como PT.
+5. Configurar o Virtual Gateway `1.1.1.1`.
+6. Confirmar a comunicação com a rede de gestão.
+
+## Passo 4.2 — Criar as interfaces dinâmicas
+
+No WLC, criar as interfaces:
+
+| Interface | VLAN |
+|---|---:|
+| wireless-zg | 50 |
+| guests-zg | 60 |
+
+Associar os endereços IP, gateways e portas de acordo com o plano de endereçamento.
+
+## Passo 4.3 — Criar os AP Groups
+
+Criar três grupos:
+
+- `Zagreb-APs`
+- `Pula-APs`
+- `Split-APs`
+
+Cada AP deverá ficar associado ao grupo da respetiva localização.
+
+## Passo 4.4 — Criar as WLANs
+
+Criar as seis WLANs previstas no guião SRWE:
+
+| Localização | WLAN | VLAN |
+|---|---|---:|
+| Zagreb | WIRELESS-ZG | 50 |
+| Zagreb | GUESTS-ZG | 60 |
+| Pula | WIRELESS-PI | 50 |
+| Pula | GUESTS-PI | 60 |
+| Split | WIRELESS-ST | 50 |
+| Split | GUESTS-ST | 60 |
+
+Configurar a chave PSK indicada no guião original: `ciscocisco`.
+
+Ativar FlexConnect Local Switching nas WLANs.
+
+## Passo 4.5 — Configurar os APs
+
+Em cada AP:
+
+1. Repor as configurações de fábrica.
+2. Configurar o IP de gestão estático da VLAN 5.
+3. Configurar o gateway correto.
+4. Configurar o endereço de gestão do WLC.
+5. Confirmar que o AP consegue comunicar com o WLC.
+
+## Passo 4.6 — Configurar FlexConnect
+
+No WLC:
+
+1. Alterar cada AP para o modo FlexConnect.
+2. Associar cada AP ao respetivo AP Group.
+3. Reiniciar os APs, se necessário.
+4. Ativar VLAN Support.
+5. Definir Native VLAN 5.
+6. Mapear os SSIDs para as VLANs 50 e 60.
+
+## Verificação da fase 4
+
+- [ ] O WLC está acessível.
+- [ ] Os três APs estão registados.
+- [ ] Os três AP Groups foram criados.
+- [ ] As seis WLANs estão configuradas.
+- [ ] O FlexConnect está ativo.
+- [ ] O mapeamento de VLANs está correto.
+- [ ] Os laptops conseguem ligar-se às redes wireless.
+- [ ] Os clientes recebem endereços IP corretamente.
+
+---
+
+# FASE 5 — TELEFONIA IP (CALL MANAGER EXPRESS)
+
+**Objetivo:** implementar o serviço de telefonia IP e permitir chamadas entre Zagreb, Pula e Split.
+
+**Equipamentos envolvidos:**
+
+| Localização | Call Manager |
+|---|---|
+| Zagreb | DHCP-SRV |
+| Pula | RT1-Pl |
+| Split | RT1-St |
+
+O enunciado identifica estes três equipamentos como Call Managers.
+
+**Atenção:** o enunciado indica quatro IP Phones nos recursos. Todos devem ser considerados na configuração e nos testes, de acordo com a distribuição da topologia.
+
+## Passo 5.1 — Preparar a rede VoIP
+
+Antes de configurar os telefones:
+
+1. Confirmar a existência da VLAN 40.
+2. Confirmar que os trunks transportam a VLAN 40.
+3. Confirmar que as portas dos telefones têm `switchport voice vlan 40`.
+4. Confirmar que os gateways da rede VoIP estão operacionais.
+5. Confirmar que existe uma pool DHCP VOICE em cada local onde seja necessária.
+
+A pool deve incluir:
+- Network.
+- Default gateway.
+- DNS.
+- Option 150.
+
+## Passo 5.2 — Transferir o firmware dos telefones
+
+O enunciado exige o firmware:
+
+`CP7912080004SCCP080108A.sbin`
+
+Transferir o ficheiro da rede ISEP ACADEMY para a memória flash dos três Call Managers:
+
+- DHCP-SRV.
+- RT1-Pl.
+- RT1-St.
+
+Confirmar que o ficheiro está presente antes de continuar.
+
+## Passo 5.3 — Identificar os MAC Addresses
+
+Em cada telefone:
+
+1. Consultar o endereço MAC.
+2. Registar o endereço no formato `MMMM.MMMM.MMMM`.
+3. Associar o telefone à respetiva localização.
+4. Registar a extensão atribuída.
+
+Criar uma tabela de apoio:
+
+| Telefone | Localização | MAC Address | Extensão |
+|---|---|---|---|
+| IP Phone 1 | Zagreb | A preencher | 1XXX |
+| IP Phone 2 | Zagreb/Pula | A preencher | A definir |
+| IP Phone 3 | Pula | A preencher | 2XXX |
+| IP Phone 4 | Split | A preencher | 3XXX |
+
+A distribuição exata deve seguir a topologia e o plano de extensões do laboratório.
+
+## Passo 5.4 — Configurar o Call Manager Express
+
+Em cada Call Manager, configurar:
+
+- Timezone.
+- DHCP VOICE.
+- `telephony-service`.
+- `max-ephones`.
+- `max-dn`.
+- `ip source-address`.
+- `cnf-file location flash:`.
+- Firmware 7912.
+- `create cnf-files`.
+
+Exemplo:
+
+```cisco
+telephony-service
+ max-ephones 64
+ max-dn 128
+ ip source-address <GATEWAY_VOIP> port 2000
+ cnf-file location flash:
+ load 7912 CP7912080004SCCP080108A.sbin
+ create cnf-files
+```
+
+## Passo 5.5 — Criar as extensões
+
+Para cada telefone, criar um `ephone-dn`.
+
+Exemplo:
+
+```cisco
+ephone-dn 1
+ number <EXTENSAO>
+```
+
+Repetir para todas as extensões necessárias.
+
+## Passo 5.6 — Associar os telefones
+
+Associar cada telefone ao respetivo MAC Address.
+
+Exemplo:
+
+```cisco
+ephone 1
+ mac-address <MAC_ADDRESS>
+ type 7912
+ button 1:1
+```
+
+O número do botão corresponde ao `ephone-dn` configurado.
+
+## Passo 5.7 — Configurar chamadas entre localizações
+
+Configurar os `dial-peer voice` para permitir chamadas entre as três localidades.
+
+Cada dial-peer deverá identificar:
+- Um número de destino.
+- O padrão de extensões.
+- O endereço IP do Call Manager remoto.
+
+Exemplo:
+
+```cisco
+dial-peer voice <NUMERO> voip
+ description OUTGOING CALLS
+ destination-pattern <PADRAO>
+ session-target ipv4:<IP_CALL_MANAGER_REMOTO>
+```
+
+Repetir as configurações necessárias em todos os Call Managers.
+
+Aplicar também a configuração `voice service voip` e a trusted list no RT1-St conforme indicado no guião original.
+
+## Verificação da fase 5
+
+- [ ] O firmware está na flash dos três Call Managers.
+- [ ] Os quatro telefones foram identificados.
+- [ ] As pools DHCP VOICE estão corretas.
+- [ ] As extensões estão criadas.
+- [ ] Os MAC Addresses estão associados.
+- [ ] Os telefones estão registados.
+- [ ] Os dial-peers estão configurados.
+- [ ] É possível realizar chamadas entre as três localidades.
+
+Comandos úteis:
+
+```cisco
+show ephone registered
+show ephone
+show telephony-service
+show ip dhcp binding
+```
+
+---
+
+# FASE 6 — NTP, SYSLOG, SNMP E SEGURANÇA
+
+**Objetivo:** sincronizar os relógios, centralizar os registos, permitir a monitorização dos equipamentos e restringir os acessos à rede.
+
+**Equipamentos envolvidos:** todos os routers, switches, MLS, WLC e Server 1.
+
+## Passo 6.1 — Configurar o fuso horário
+
+Nos equipamentos, configurar o fuso horário de acordo com o Anexo 2 do ENSA:
+
+```cisco
+clock timezone WET 0 0
+clock summer-time WEST recurring last Sun Mar 1:00 last Sun Oct 2:00
+```
+
+## Passo 6.2 — Configurar o servidor NTP de Zagreb
+
+O RT1-Zg deverá sincronizar com um servidor NTP externo.
+
+Configurar o servidor externo indicado ou disponibilizado no laboratório.
+
+Depois, nos restantes equipamentos, configurar o RT1-Zg como servidor NTP.
+
+O guião original identifica o endereço:
+
+`172.20.7.97`
+
+Exemplo nos equipamentos clientes:
+
+```cisco
+ntp server 172.20.7.97
+```
+
+## Passo 6.3 — Configurar SNMPv2c
+
+O enunciado exige SNMPv2c com:
+
+| Parâmetro | Valor |
+|---|---|
+| Versão | SNMPv2c |
+| Community | cisco |
+| Permissão | Read Only |
+
+Em todos os equipamentos de rede ativos:
+
+```cisco
+access-list 10 permit host 172.20.7.37
+snmp-server community cisco RO 10
+```
+
+O endereço `172.20.7.37` corresponde ao Server 1 identificado no guião.
+
+Esta ACL permite que apenas o Server 1 efetue consultas SNMP.
+
+## Passo 6.4 — Configurar Syslog
+
+Todos os equipamentos devem enviar os seus registos para o Server 1.
+
+O enunciado exige o nível Informational.
+
+Configuração:
+
+```cisco
+logging host 172.20.7.37
+logging trap informational
+```
+
+Repetir nos equipamentos ativos.
+
+## Passo 6.5 — Instalar o LibreNMS
+
+No PC que representa o Server 1:
+
+1. Instalar VirtualBox.
+2. Preparar uma máquina virtual para LibreNMS.
+3. Seguir o procedimento de instalação oficial.
+4. Configurar o endereço IP `172.20.7.37`, conforme o plano de endereçamento.
+5. Garantir conectividade com todos os equipamentos.
+6. Adicionar todos os equipamentos ao LibreNMS utilizando SNMP.
+7. Configurar a receção de Syslog.
+
+Documentação oficial:
+- https://docs.librenms.org/Installation/Images/
+- https://docs.librenms.org/Extensions/Syslog/
+
+## Passo 6.6 — Configurar as ACLs de segurança
+
+O enunciado exige quatro restrições principais.
+
+### A. Rede GUEST — Apenas Internet
+
+A VLAN 60 deve ter acesso à Internet, mas não às redes internas.
+
+Deve bloquear:
+- Redes internas da empresa.
+- Redes dos túneis VPN.
+- Prefixos IPv6 internos, caso estejam implementados.
+
+Deve permitir o restante tráfego necessário para o acesso à Internet.
+
+### B. Rede VoIP — Sem acesso à Internet
+
+A VLAN 40 não pode aceder à Internet.
+
+Deve continuar a comunicar com os Call Managers e com os serviços internos necessários à telefonia.
+
+### C. SNMP — Apenas Server 1
+
+Apenas o Server 1, `172.20.7.37`, pode realizar pedidos SNMP aos equipamentos.
+
+Esta restrição deve ser aplicada através da ACL associada à community SNMP.
+
+### D. SSH — Apenas ADMIN e STAFF
+
+Os pedidos SSH aos equipamentos só podem ter origem nas redes ADMIN e STAFF.
+
+Segundo o guião original, as redes são:
+
+| Rede | Endereço |
+|---|---|
+| ADMIN | 172.20.4.0/24 |
+| STAFF Zagreb | 172.20.5.0/24 |
+| STAFF Pula | 172.20.10.128/25 |
+| STAFF Split | 172.20.12.0/25 |
+
+Criar uma ACL que permita estas redes e negar as restantes origens.
+
+Associar a ACL às linhas VTY:
+
+```cisco
+line vty 0 15
+ access-class <ACL_SSH> in
+ transport input ssh
+```
+
+Adaptar o intervalo das linhas VTY ao equipamento.
+
+**Atenção à ordem das ACLs:** as permissões devem ser colocadas antes das negações. Testar sempre o acesso antes de encerrar a sessão de gestão atual.
+
+## Verificação da fase 6
+
+- [ ] Todos os equipamentos têm o fuso horário configurado.
+- [ ] RT1-Zg sincroniza com um servidor NTP externo.
+- [ ] Os restantes equipamentos sincronizam com RT1-Zg.
+- [ ] SNMPv2c está configurado em todos os equipamentos ativos.
+- [ ] A community é `cisco` em read-only.
+- [ ] Apenas o Server 1 pode efetuar consultas SNMP.
+- [ ] Todos os equipamentos enviam Syslog para Server 1.
+- [ ] O nível de Syslog é Informational.
+- [ ] O LibreNMS está instalado e operacional.
+- [ ] Todos os equipamentos foram adicionados ao LibreNMS.
+- [ ] GUEST não consegue aceder às redes internas.
+- [ ] GUEST consegue aceder à Internet.
+- [ ] VoIP não consegue aceder à Internet.
+- [ ] ADMIN e STAFF conseguem utilizar SSH.
+- [ ] As restantes redes não conseguem utilizar SSH.
+
+---
+
+# FASE 7 — TESTES FINAIS E BACKUP COM ANSIBLE
+
+**Objetivo:** verificar o funcionamento global da rede e realizar o backup automático das configurações de todos os equipamentos intermédios.
+
+Esta fase inclui a Parte 11 do ENSA, que vale 10 pontos extra.
+
+## Passo 7.1 — Testar a conectividade IPv4
+
+Realizar testes de ping:
+
+- Entre Zagreb e Pula.
+- Entre Zagreb e Split.
+- Entre Pula e Split.
+- Entre PCs e gateways.
+- Entre as redes internas.
+- Entre equipamentos de gestão.
+
+## Passo 7.2 — Testar a conectividade IPv6
+
+Caso o IPv6 esteja implementado no laboratório SRWE, testar:
+
+- Comunicação entre as VLANs.
+- Comunicação entre localizações.
+- Rotas principais e rotas de backup.
+
+## Passo 7.3 — Testar os túneis VPN
+
+Em cada router:
+
+```cisco
+show crypto isakmp sa
+show crypto ipsec sa
+show ip interface brief
+```
+
+Confirmar o estado dos túneis e verificar se os contadores IPsec aumentam quando existe tráfego entre as redes.
+
+## Passo 7.4 — Testar o acesso à Internet
+
+A partir de computadores das três localizações:
+
+1. Confirmar que receberam um IP por DHCP.
+2. Testar o gateway.
+3. Testar um endereço externo.
+4. Confirmar que o NAT está a funcionar.
+
+## Passo 7.5 — Testar o Port Forwarding
+
+A partir de um computador ligado à rede ISEP ACADEMY:
+
+- Aceder ao HTTP através do IP WAN do RT1-Zg.
+- Aceder ao HTTPS através do IP WAN do RT1-Zg.
+- Testar o SSH através do IP WAN do RT1-Zg.
+
+Os testes devem utilizar os serviços efetivamente ativados no DHCP-SRV.
+
+## Passo 7.6 — Testar os serviços de telefonia
+
+Realizar chamadas de teste:
+
+- Zagreb → Pula.
+- Zagreb → Split.
+- Pula → Split.
+- Chamadas de retorno, quando aplicável.
+
+Confirmar que todos os telefones estão registados.
+
+## Passo 7.7 — Testar as restrições de segurança
+
+Testar cada uma das quatro regras:
+
+| Teste | Resultado esperado |
+|---|---|
+| GUEST para redes internas | Bloqueado |
+| GUEST para Internet | Permitido |
+| VoIP para Internet | Bloqueado |
+| SNMP a partir de outro PC | Bloqueado |
+| SNMP a partir do Server 1 | Permitido |
+| SSH a partir de ADMIN | Permitido |
+| SSH a partir de STAFF | Permitido |
+| SSH a partir de GUEST | Bloqueado |
+
+## Passo 7.8 — Preparar o Ansible no WSL
+
+O Ansible é o requisito extra da Parte 11.
+
+No Windows:
+
+1. Ativar e instalar o WSL.
+2. Instalar uma distribuição Linux.
+3. Instalar o Ansible.
+4. Confirmar a conectividade entre o WSL e os equipamentos.
+5. Preparar o inventário dos dispositivos.
+6. Configurar os parâmetros de acesso SSH e as credenciais.
+7. Preparar um playbook para recolher as configurações.
+
+Exemplo de instalação em Ubuntu:
+
+```bash
+sudo apt update
+sudo apt install ansible -y
+```
+
+## Passo 7.9 — Criar o inventário
+
+Criar um ficheiro `inventory.ini` com os equipamentos intermédios que devem ser incluídos no backup.
+
+O inventário deve identificar:
+- Endereço IP de cada equipamento.
+- Sistema operativo ou plataforma.
+- Método de ligação.
+- Credenciais ou mecanismo de autenticação necessário.
+
+## Passo 7.10 — Criar e executar o backup
+
+Criar um playbook `backup.yml` que recolha as configurações dos equipamentos.
+
+O objetivo é exportar as configurações dos dispositivos intermédios, incluindo routers, switches e MLS.
+
+Executar:
+
+```bash
+ansible-playbook -i inventory.ini backup.yml
+```
+
+Confirmar que os ficheiros de configuração foram exportados corretamente.
+
+**Nota:** o Ansible necessita de um método de acesso e de recolha de configurações compatível com os equipamentos Cisco. Não basta instalar o programa; é necessário validar a autenticação e a execução do playbook.
+
+## Verificação da fase 7
+
+- [ ] Existe conectividade entre as três localidades.
+- [ ] Os túneis VPN estão operacionais.
+- [ ] O routing está funcional.
+- [ ] O NAT permite acesso à Internet.
+- [ ] O HTTP, HTTPS e SSH estão acessíveis através do port forwarding.
+- [ ] Os telefones IP conseguem realizar chamadas.
+- [ ] As restrições de segurança funcionam.
+- [ ] O LibreNMS monitoriza os equipamentos.
+- [ ] O WSL tem o Ansible instalado.
+- [ ] O inventário inclui todos os equipamentos intermédios.
+- [ ] O playbook foi executado.
+- [ ] As configurações foram exportadas com sucesso.
+
+---
+
+# 4. CHECKLIST FINAL — ANTES DE TERMINAR O LABORATÓRIO
+
+Utiliza esta lista para confirmar que não te esqueceste de nenhum requisito do enunciado.
+
+## Parte 1 — Limpeza
+- [ ] Startup-config apagado.
+- [ ] VLANs antigas eliminadas.
+- [ ] Equipamentos reiniciados.
+- [ ] SDM verificado.
+- [ ] WLC e APs limpos.
+
+## Parte 2 — SRWE
+- [ ] Configurações anteriores recuperadas e adaptadas.
+
+## Parte 3 — Interfaces
+- [ ] Interfaces WAN configuradas por DHCP.
+- [ ] Redes VPN `/30` atribuídas.
+- [ ] VLAN 40 VoIP implementada.
+
+## Parte 4 — IPsec
+- [ ] ISAKMP Policy 100.
+- [ ] AES 128.
+- [ ] SHA.
+- [ ] Pre-shared authentication.
+- [ ] DH Group 5.
+- [ ] Três chaves configuradas.
+- [ ] Transform Set TSET.
+- [ ] Crypto Map CROATIA.
+- [ ] Túneis GRE/IPsec funcionais.
+
+## Parte 5 — Routing
+- [ ] OSPF 100.
+- [ ] Área 0.
+- [ ] Rotas estáticas antigas removidas.
+- [ ] Rotas por omissão via DHCP.
+- [ ] Redistribuição da rota por omissão no OSPF.
+- [ ] Conectividade entre os locais.
+
+## Parte 6 — NAT
+- [ ] ACL para todas as redes internas.
+- [ ] NAT dinâmico/PAT.
+- [ ] Interfaces inside/outside.
+- [ ] Static NAT HTTP.
+- [ ] Static NAT HTTPS.
+- [ ] Static NAT SSH.
+- [ ] Testes de acesso externo.
+
+## Parte 7 — Telefonia
+- [ ] DHCP VOICE.
+- [ ] Option 150.
+- [ ] Firmware 7912 nos três Call Managers.
+- [ ] Extensões criadas.
+- [ ] MAC Addresses configurados.
+- [ ] Quatro telefones considerados.
+- [ ] Dial-peers configurados.
+- [ ] Chamadas entre localizações testadas.
+
+## Parte 8 — NTP
+- [ ] RT1-Zg sincronizado com NTP externo.
+- [ ] Restantes equipamentos sincronizados com RT1-Zg.
+
+## Parte 9 — Syslog e SNMP
+- [ ] SNMPv2c em todos os equipamentos ativos.
+- [ ] Community cisco em RO.
+- [ ] Syslog Informational.
+- [ ] Server 1 configurado.
+- [ ] LibreNMS instalado.
+- [ ] Equipamentos monitorizados.
+
+## Parte 10 — Segurança
+- [ ] GUEST apenas com acesso à Internet.
+- [ ] VoIP sem acesso à Internet.
+- [ ] SNMP apenas a partir de Server 1.
+- [ ] SSH apenas a partir de ADMIN e STAFF.
+
+## Parte 11 — Ansible (Extra)
+- [ ] WSL instalado.
+- [ ] Ansible instalado.
+- [ ] Inventário criado.
+- [ ] Playbook criado.
+- [ ] Backup de todos os equipamentos intermédios executado.
+
+---
+
+# 5. Recomendações importantes
+
+1. Guarda sempre as configurações com `copy running-config startup-config` depois de confirmares que estão corretas.
+2. Mantém uma tabela com todos os endereços IP, máscaras, gateways, MAC Addresses e extensões.
+3. Não avances para a fase seguinte se existirem erros na fase atual.
+4. Confirma sempre os nomes das interfaces antes de copiar comandos.
+5. Faz testes de conectividade depois de cada configuração importante.
+6. Guarda capturas de ecrã dos comandos de verificação e dos resultados do LibreNMS.
+7. Mantém uma cópia de segurança das configurações à medida que o laboratório evolui.
+
+**Objetivo final:** ter uma rede empresarial funcional, com comunicação segura entre Zagreb, Pula e Split, acesso à Internet, wireless, telefonia IP, monitorização centralizada e mecanismos de controlo de acesso, cumprindo todos os requisitos obrigatórios do ENSA e, se possível, os pontos extra do Ansible.
