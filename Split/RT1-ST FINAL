@@ -1,4 +1,5 @@
-! RT1-St (etiqueta RT1.1, portas Gi0/0/x) - CONFIG FINAL ENSA
+! RT1-St (ISR 4451 / IOS-XE, etiqueta RT1.1, portas Gi0/0/x) - CONFIG FINAL ENSA
+! Telefonia (CME) neste router: confirmar a licenca de voz com "show license summary"
 ! ============================================================
 ! CABLAGEM (desenho do lab):
 !   G0/0/1 -> SW1-St Fa0/2 (trunk, subinterfaces) | G0/0/2 -> ISEP ACADEMY (DHCP)

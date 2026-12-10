@@ -18,7 +18,7 @@ Os ficheiros a colar são os `FINAL` de cada pasta. Cada um tem tudo, da config 
 
 ## Cablagem (dos desenhos do lab)
 
-Etiquetas no rack: RT1-Zg = RT1.2, DHCP-SRV = RT1.3, MLS1 = SW6.1, MLS2 = SW6.2, SW1-Zg = SW6.4, SW2-Zg = SW6.5, RT1-Pl = RT6.1, SW1-Pl = SW4.3, RT1-St = RT1.1, SW1-St = SW4.4.
+Etiquetas no rack: RT1-Zg = RT1.2, DHCP-SRV = RT1.3, MLS1 = SW6.1, MLS2 = SW6.2, SW1-Zg = SW6.4, SW2-Zg = SW6.5, RT1-Pl = RT6.1, SW1-Pl = SW4.3, RT1-St = RT1.1 (ISR 4451), SW1-St = SW4.4. A caixa grande na SW1-Zg Fa0/2 é o Server 1 (LibreNMS, 172.20.7.37).
 
 | Local | Ligação |
 |---|---|
