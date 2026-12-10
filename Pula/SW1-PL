@@ -1,3 +1,4 @@
+! SW1-Pl (2960) - CONFIG FINAL ALINHADA ENSA
 ! ---- Parte 2: limpar e reiniciar (responder [confirm] com Enter) ----
 enable
 erase startup-config
@@ -48,12 +49,10 @@ ip host SW1-Zg 172.20.7.4
 ip host SW2-Zg 172.20.7.5
 ip host SW1-Pl 172.20.11.106
 ip host SW1-St 172.20.13.234
-end
-copy running-config startup-config
+clock timezone WET 0 0
+clock summer-time WEST recurring last Sun Mar 1:00 last Sun Oct 2:00
 
 ! ---- Parte 5 + 6 + 7: VLANs, trunks, acesso, gestao, STP ----
-enable
-configure terminal
 vlan 5
  name APs
 vlan 6
@@ -157,13 +156,42 @@ ntp server 172.20.7.97
 end
 copy running-config startup-config
 
-! ---- Parte 9 (ENSA): SNMP e Syslog ----
+! ---- Parte 9 + 10c (ENSA): SNMP e Syslog ----
 enable
 configure terminal
-snmp-server community cisco RO
+ip access-list standard SNMP-ACL
+ permit host 172.20.7.37
+ deny any log
+exit
+snmp-server community cisco RO SNMP-ACL
 snmp-server location Pula-SW1
 snmp-server contact admin@isepacademy.ccna.itn.com
-logging 172.20.7.37
+snmp-server trap-source Vlan6
+snmp-server host 172.20.7.37 version 2c cisco
+snmp-server enable traps
+snmp-server ifindex persist
+service timestamps log datetime msec localtime show-timezone
+logging on
 logging trap informational
+logging source-interface Vlan6
+logging host 172.20.7.37
+end
+copy running-config startup-config
+
+! ---- Parte 10d (ENSA): SSH so a partir de ADMIN e STAFF ----
+enable
+configure terminal
+ip access-list standard SSH-ACL
+ remark ADMINISTRATION Zagreb
+ permit 172.20.4.0 0.0.0.255
+ remark STAFF Zagreb / Pula / Split
+ permit 172.20.5.0 0.0.0.255
+ permit 172.20.10.128 0.0.0.127
+ permit 172.20.12.0 0.0.0.127
+ deny any log
+exit
+line vty 0 15
+ access-class SSH-ACL in
+exit
 end
 copy running-config startup-config
