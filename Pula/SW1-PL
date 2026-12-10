@@ -1,11 +1,10 @@
-! SW1-Pl (2960)
-
 ! ---- Parte 2: limpar e reiniciar (responder [confirm] com Enter) ----
 enable
 erase startup-config
 delete flash:vlan.dat
 reload
-! ---- Parte 2 (cont.): SDM com IPv6 (2960/3560/3750). Em 3650/IOS-XE o comando nao existe: saltar ----
+
+! ---- Parte 2 (cont.): SDM com IPv6 (2960/3560/3750). Em 3650/IOS-XE saltar ----
 enable
 show sdm prefer
 configure terminal
@@ -13,7 +12,7 @@ sdm prefer dual-ipv4-and-ipv6 default
 end
 copy running-config startup-config
 reload
-! (apos o reload continuar abaixo)
+
 ! ---- Parte 3: configuracao inicial ----
 enable
 configure terminal
@@ -51,6 +50,7 @@ ip host SW1-Pl 172.20.11.106
 ip host SW1-St 172.20.13.234
 end
 copy running-config startup-config
+
 ! ---- Parte 5 + 6 + 7: VLANs, trunks, acesso, gestao, STP ----
 enable
 configure terminal
@@ -76,21 +76,27 @@ vlan 99
  name BLACKHOLE
 exit
 spanning-tree mode rapid-pvst
-interface FastEthernet0/1
- description Trunk to RT1-Pl
+
+! Trunk para o router (diagrama ENSA: SW1-Pl Fa0/2 -> RT1-Pl G0/1)
+interface FastEthernet0/2
+ description Trunk to RT1-Pl G0/1
  switchport mode trunk
  switchport trunk native vlan 7
- switchport trunk allowed vlan 5,6,30,50,60
+ switchport trunk allowed vlan 5,6,30,40,50,60
  switchport nonegotiate
  no shutdown
 exit
-interface range FastEthernet0/2 - 15
- description Staff VLAN 30
+
+! Portas de acesso: Staff (VLAN 30) + Voice (VLAN 40) (Fa0/1 = PC, Fa0/16 = IP Phone)
+interface range FastEthernet0/1 , FastEthernet0/3 - 20
+ description Access Staff VLAN 30 + Voice VLAN 40
  switchport mode access
  switchport access vlan 30
- switchport nonegotiate
+ switchport voice vlan 40
  no shutdown
 exit
+
+! Trunk para APs
 interface range FastEthernet0/21 - 22
  description Trunk to AP1-Pl
  switchport mode trunk
@@ -99,20 +105,16 @@ interface range FastEthernet0/21 - 22
  switchport nonegotiate
  no shutdown
 exit
-interface range FastEthernet0/16 - 20 , FastEthernet0/23 - 24
+
+! Portas nao usadas
+interface range FastEthernet0/23 - 24 , GigabitEthernet0/1 - 2
  description Unused
  switchport mode access
  switchport access vlan 99
- switchport nonegotiate
  shutdown
 exit
-interface range GigabitEthernet0/1 - 2
- description Unused
- switchport mode access
- switchport access vlan 99
- switchport nonegotiate
- shutdown
-exit
+
+! Management SVI
 interface Vlan6
  description Management
  ip address 172.20.11.106 255.255.255.248
@@ -123,7 +125,7 @@ exit
 ip default-gateway 172.20.11.105
 
 ! ---- Parte 10: seguranca ----
-interface range FastEthernet0/2 - 15
+interface range FastEthernet0/1 , FastEthernet0/3 - 20
  switchport port-security
  switchport port-security maximum 5
  switchport port-security violation shutdown
@@ -131,16 +133,17 @@ interface range FastEthernet0/2 - 15
  switchport port-security aging type inactivity
  spanning-tree portfast
  spanning-tree bpduguard enable
+ ip dhcp snooping limit rate 5
 exit
 spanning-tree portfast bpduguard default
-interface FastEthernet0/1
+interface FastEthernet0/2
  ip dhcp snooping trust
  ip arp inspection trust
 exit
-interface range FastEthernet0/2 - 15 , FastEthernet0/21 - 22
- ip dhcp snooping limit rate 5
+interface range FastEthernet0/21 - 22
+ ip dhcp snooping trust
 exit
-ip dhcp snooping vlan 5,6,30,50,60
+ip dhcp snooping vlan 5,6,30,40,50,60
 no ip dhcp snooping information option
 ip dhcp snooping
 ip arp inspection vlan 30
@@ -150,7 +153,7 @@ copy running-config startup-config
 ! ---- Parte 8 (ENSA): NTP ----
 enable
 configure terminal
-ntp server 172.20.11.105
+ntp server 172.20.7.97
 end
 copy running-config startup-config
 
