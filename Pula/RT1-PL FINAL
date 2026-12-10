@@ -1,19 +1,23 @@
-! RT1-Pl - CONFIG FINAL COMPLETA ENSA
-! ============================================================
-! CABLAGEM (desenho do lab ENSA):
-!   Gi0/1 -> SW1-Pl Fa0/2 (trunk, subinterfaces) | Gi0/2 -> ISEP ACADEMY (DHCP)
-! ANTES DE COLAR:
-!   - Substituir <IP_PUB_ZG>, <IP_PUB_PL>, <IP_PUB_ST> pelos IPs do DHCP na porta de Internet
-!   - Substituir <MAC_TEL_PL> pelo MAC do IP Phone (formato MMMM.MMMM.MMMM)
-!   - Ter CP7912080004SCCP080108A.sbin na flash: antes do bloco de Telephony
-! ============================================================
+! ==============================================================================
+! RT1-Pl (Pula) - CONFIGURACAO COMPLETA ORDENADA (SRWE -> ENSA)
+! ==============================================================================
+! CABLAGEM ENSA:
+!   Gi0/1 -> SW1-Pl Fa0/2 (Trunk) | Gi0/2 -> ISEP ACADEMY (DHCP Internet)
+! SUBSTITUIR ANTES DE APLICAR:
+!   <IP_PUB_ZG>, <IP_PUB_PL>, <IP_PUB_ST> -> IPs obtidos via DHCP na porta WAN
+!   <MAC_TEL_PL> -> MAC do IP Phone de Pula (formato MMMM.MMMM.MMMM)
+! ==============================================================================
 
-! ---- Parte 2: limpar e reiniciar (responder [confirm] com Enter) ----
-enable
-erase startup-config
-reload
+! ------------------------------------------------------------------------------
+! [SRWE - Parte 2] Limpar e Reiniciar (executar isoladamente antes de colar)
+! ------------------------------------------------------------------------------
+! enable
+! erase startup-config
+! reload
 
-! ---- Parte 3: configuracao inicial ----
+! ------------------------------------------------------------------------------
+! [SRWE - Parte 3] Configuracao Inicial do Equipamento
+! ------------------------------------------------------------------------------
 enable
 configure terminal
 no ip domain-lookup
@@ -48,12 +52,12 @@ ip host SW1-Zg 172.20.7.4
 ip host SW2-Zg 172.20.7.5
 ip host SW1-Pl 172.20.11.106
 ip host SW1-St 172.20.13.234
-clock timezone WET 0 0
-clock summer-time WEST recurring last Sun Mar 1:00 last Sun Oct 2:00
 end
 copy running-config startup-config
 
-! ---- Parte 3 (ENSA) + Parte 6: Interfaces e subinterfaces (VLAN 40 VoIP substitui Loopback1) ----
+! ------------------------------------------------------------------------------
+! [SRWE - Parte 6 + ENSA - Parte 3] Interfaces, Subinterfaces (incl. VLAN 40) e WAN
+! ------------------------------------------------------------------------------
 enable
 configure terminal
 ipv6 unicast-routing
@@ -140,100 +144,9 @@ exit
 end
 copy running-config startup-config
 
-! ---- Parte 4: IPsec VPN (GRE sobre IPsec) ----
-enable
-configure terminal
-crypto isakmp policy 100
- encr aes 128
- hash sha
- authentication pre-share
- group 5
-exit
-crypto isakmp key z4gr3bPvl4 address <IP_PUB_ZG>
-crypto isakmp key Pvl4$pl1t address <IP_PUB_ST>
-
-crypto ipsec transform-set TSET esp-aes 128 esp-sha-hmac
- mode tunnel
-exit
-
-ip access-list extended VPN-PL-ZG
- permit gre host <IP_PUB_PL> host <IP_PUB_ZG>
- deny ip any any
-exit
-ip access-list extended VPN-PL-ST
- permit gre host <IP_PUB_PL> host <IP_PUB_ST>
- deny ip any any
-exit
-
-crypto map CROATIA 10 ipsec-isakmp
- set peer <IP_PUB_ZG>
- set transform-set TSET
- match address VPN-PL-ZG
-exit
-crypto map CROATIA 20 ipsec-isakmp
- set peer <IP_PUB_ST>
- set transform-set TSET
- match address VPN-PL-ST
-exit
-
-interface GigabitEthernet0/2
- crypto map CROATIA
-exit
-
-interface Tunnel102
- description GRE/IPsec Tunnel Pula-Zagreb
- ip address 10.0.0.2 255.255.255.252
- ipv6 address FE80::2:1 link-local
- ip mtu 1400
- ip tcp adjust-mss 1360
- tunnel source GigabitEthernet0/2
- tunnel destination <IP_PUB_ZG>
- no shutdown
-exit
-interface Tunnel203
- description GRE/IPsec Tunnel Pula-Split
- ip address 10.0.0.9 255.255.255.252
- ipv6 address FE80::2:3 link-local
- ip mtu 1400
- ip tcp adjust-mss 1360
- tunnel source GigabitEthernet0/2
- tunnel destination <IP_PUB_ST>
- no shutdown
-exit
-end
-copy running-config startup-config
-
-! ---- Parte 5: OSPF 100 + default route do DHCP + rotas IPv6 ----
-enable
-configure terminal
-ip route 0.0.0.0 0.0.0.0 dhcp
-
-router ospf 100
- router-id 2.2.2.2
- passive-interface default
- no passive-interface Tunnel102
- no passive-interface Tunnel203
- network 10.0.0.2 0.0.0.0 area 0
- network 10.0.0.9 0.0.0.0 area 0
- network 172.20.8.1 0.0.0.0 area 0
- network 172.20.10.1 0.0.0.0 area 0
- network 172.20.11.97 0.0.0.0 area 0
- network 172.20.11.105 0.0.0.0 area 0
- network 172.20.10.129 0.0.0.0 area 0
- network 172.20.11.65 0.0.0.0 area 0
- network 172.20.9.1 0.0.0.0 area 0
- network 172.20.11.1 0.0.0.0 area 0
- default-information originate
-exit
-
-ipv6 route 2001:A::/61 Tunnel102 FE80::1:2
-ipv6 route 2001:A::/61 Tunnel203 FE80::3:2 200
-ipv6 route 2001:C::/61 Tunnel203 FE80::3:2
-ipv6 route 2001:C::/61 Tunnel102 FE80::1:2 200
-end
-copy running-config startup-config
-
-! ---- Parte 8: DHCPv4 e DHCPv6 ----
+! ------------------------------------------------------------------------------
+! [SRWE - Parte 8 + ENSA - Parte 3] Servidores DHCPv4 e DHCPv6 (incl. VoIP)
+! ------------------------------------------------------------------------------
 enable
 configure terminal
 ip dhcp excluded-address 172.20.10.129
@@ -311,7 +224,106 @@ exit
 end
 copy running-config startup-config
 
-! ---- Parte 6: NAT ----
+! ------------------------------------------------------------------------------
+! [ENSA - Parte 4] Tuneis VPN GRE sobre IPsec
+! ------------------------------------------------------------------------------
+enable
+configure terminal
+crypto isakmp policy 100
+ encr aes 128
+ hash sha
+ authentication pre-share
+ group 5
+exit
+crypto isakmp key z4gr3bPvl4 address <IP_PUB_ZG>
+crypto isakmp key Pvl4$pl1t address <IP_PUB_ST>
+
+crypto ipsec transform-set TSET esp-aes 128 esp-sha-hmac
+ mode tunnel
+exit
+
+ip access-list extended VPN-PL-ZG
+ permit gre host <IP_PUB_PL> host <IP_PUB_ZG>
+ deny ip any any
+exit
+ip access-list extended VPN-PL-ST
+ permit gre host <IP_PUB_PL> host <IP_PUB_ST>
+ deny ip any any
+exit
+
+crypto map CROATIA 10 ipsec-isakmp
+ set peer <IP_PUB_ZG>
+ set transform-set TSET
+ match address VPN-PL-ZG
+exit
+crypto map CROATIA 20 ipsec-isakmp
+ set peer <IP_PUB_ST>
+ set transform-set TSET
+ match address VPN-PL-ST
+exit
+
+interface GigabitEthernet0/2
+ crypto map CROATIA
+exit
+
+interface Tunnel102
+ description GRE/IPsec Tunnel Pula-Zagreb
+ ip address 10.0.0.2 255.255.255.252
+ ipv6 address FE80::2:1 link-local
+ ip mtu 1400
+ ip tcp adjust-mss 1360
+ tunnel source GigabitEthernet0/2
+ tunnel destination <IP_PUB_ZG>
+ no shutdown
+exit
+interface Tunnel203
+ description GRE/IPsec Tunnel Pula-Split
+ ip address 10.0.0.9 255.255.255.252
+ ipv6 address FE80::2:3 link-local
+ ip mtu 1400
+ ip tcp adjust-mss 1360
+ tunnel source GigabitEthernet0/2
+ tunnel destination <IP_PUB_ST>
+ no shutdown
+exit
+end
+copy running-config startup-config
+
+! ------------------------------------------------------------------------------
+! [ENSA - Parte 5] Routing (OSPF 100, Default Route DHCP e Rotas IPv6)
+! ------------------------------------------------------------------------------
+enable
+configure terminal
+ip route 0.0.0.0 0.0.0.0 dhcp
+
+router ospf 100
+ router-id 2.2.2.2
+ passive-interface default
+ no passive-interface Tunnel102
+ no passive-interface Tunnel203
+ network 10.0.0.2 0.0.0.0 area 0
+ network 10.0.0.9 0.0.0.0 area 0
+ network 172.20.8.1 0.0.0.0 area 0
+ network 172.20.10.1 0.0.0.0 area 0
+ network 172.20.11.97 0.0.0.0 area 0
+ network 172.20.11.105 0.0.0.0 area 0
+ network 172.20.10.129 0.0.0.0 area 0
+ network 172.20.11.65 0.0.0.0 area 0
+ network 172.20.9.1 0.0.0.0 area 0
+ network 172.20.11.1 0.0.0.0 area 0
+ default-information originate
+exit
+
+ipv6 route 2001:A::/61 Tunnel102 FE80::1:2
+ipv6 route 2001:A::/61 Tunnel203 FE80::3:2 200
+ipv6 route 2001:C::/61 Tunnel203 FE80::3:2
+ipv6 route 2001:C::/61 Tunnel102 FE80::1:2 200
+end
+copy running-config startup-config
+
+! ------------------------------------------------------------------------------
+! [ENSA - Parte 6] NAT Dinamico (PAT / Overload)
+! ------------------------------------------------------------------------------
 enable
 configure terminal
 ip access-list standard NAT-ACL
@@ -348,77 +360,10 @@ ip nat inside source list NAT-ACL interface GigabitEthernet0/2 overload
 end
 copy running-config startup-config
 
-! ---- Parte 8 + 9 + 10 (NTP, SNMP, Syslog e ACLs) ----
-enable
-configure terminal
-ntp server 172.20.7.97
-
-ip access-list standard SNMP-ACL
- permit host 172.20.7.37
- deny any log
-exit
-snmp-server community cisco RO SNMP-ACL
-snmp-server location Pula
-snmp-server contact admin@isepacademy.ccna.itn.com
-snmp-server trap-source GigabitEthernet0/1.6
-snmp-server host 172.20.7.37 version 2c cisco
-snmp-server enable traps
-snmp-server ifindex persist
-service timestamps log datetime msec localtime show-timezone
-logging on
-logging trap informational
-logging source-interface GigabitEthernet0/1.6
-logging host 172.20.7.37
-
-ip access-list extended GUESTS-ACL
- remark DHCP (servido pelo proprio router)
- permit udp any any eq bootps
- remark Bloquear redes internas e tuneis
- deny ip any 172.20.0.0 0.0.15.255
- deny ip any 10.0.0.0 0.0.0.15
- remark Resto = Internet
- permit ip 172.20.11.0 0.0.0.63 any
-exit
-ipv6 access-list GUESTS-V6-ACL
- deny ipv6 any 2001:A::/61
- deny ipv6 any 2001:B::/61
- deny ipv6 any 2001:C::/61
- permit ipv6 any any
-exit
-interface GigabitEthernet0/1.60
- ip access-group GUESTS-ACL in
- ipv6 traffic-filter GUESTS-V6-ACL in
-exit
-
-ip access-list extended VOIP-ACL
- remark DHCP
- permit udp any any eq bootps
- remark So trafego interno (CME, TFTP, RTP entre sites)
- permit ip 172.20.11.64 0.0.0.31 172.20.0.0 0.0.15.255
- remark Internet bloqueada
- deny ip any any log
-exit
-interface GigabitEthernet0/1.40
- ip access-group VOIP-ACL in
-exit
-
-ip access-list standard SSH-ACL
- remark ADMINISTRATION Zagreb
- permit 172.20.4.0 0.0.0.255
- remark STAFF Zagreb / Pula / Split
- permit 172.20.5.0 0.0.0.255
- permit 172.20.10.128 0.0.0.127
- permit 172.20.12.0 0.0.0.127
- deny any log
-exit
-line vty 0 15
- access-class SSH-ACL in
-exit
-end
-copy running-config startup-config
-
-! ---- Parte 7: Telephony (CME de Pula, extensoes 2XXX) ----
-! o firmware tem de estar na flash ANTES deste bloco
+! ------------------------------------------------------------------------------
+! [ENSA - Parte 7] Servicos de Telefonia (CME Pula - Extensoes 2XXX)
+! Nota: Garantir CP7912080004SCCP080108A.sbin na flash: antes de executar
+! ------------------------------------------------------------------------------
 enable
 configure terminal
 tftp-server flash:CP7912080004SCCP080108A.sbin
@@ -457,6 +402,96 @@ exit
 
 telephony-service
  create cnf-files
+exit
+end
+copy running-config startup-config
+
+! ------------------------------------------------------------------------------
+! [ENSA - Parte 8] NTP e Fuso Horario
+! ------------------------------------------------------------------------------
+enable
+configure terminal
+clock timezone WET 0 0
+clock summer-time WEST recurring last Sun Mar 1:00 last Sun Oct 2:00
+ntp server 172.20.7.97
+end
+copy running-config startup-config
+
+! ------------------------------------------------------------------------------
+! [ENSA - Parte 9 + Parte 10c] SNMPv2c e Syslog (com restricao para Server 1)
+! ------------------------------------------------------------------------------
+enable
+configure terminal
+ip access-list standard SNMP-ACL
+ permit host 172.20.7.37
+ deny any log
+exit
+snmp-server community cisco RO SNMP-ACL
+snmp-server location Pula
+snmp-server contact admin@isepacademy.ccna.itn.com
+snmp-server trap-source GigabitEthernet0/1.6
+snmp-server host 172.20.7.37 version 2c cisco
+snmp-server enable traps
+snmp-server ifindex persist
+service timestamps log datetime msec localtime show-timezone
+logging on
+logging trap informational
+logging source-interface GigabitEthernet0/1.6
+logging host 172.20.7.37
+end
+copy running-config startup-config
+
+! ------------------------------------------------------------------------------
+! [ENSA - Parte 10a, 10b, 10d] Restricao de Acessos (ACLs)
+! ------------------------------------------------------------------------------
+enable
+configure terminal
+! 10a: GUESTS apenas com acesso a Internet
+ip access-list extended GUESTS-ACL
+ remark DHCP (servido pelo proprio router)
+ permit udp any any eq bootps
+ remark Bloquear redes internas e tuneis
+ deny ip any 172.20.0.0 0.0.15.255
+ deny ip any 10.0.0.0 0.0.0.15
+ remark Resto = Internet
+ permit ip 172.20.11.0 0.0.0.63 any
+exit
+ipv6 access-list GUESTS-V6-ACL
+ deny ipv6 any 2001:A::/61
+ deny ipv6 any 2001:B::/61
+ deny ipv6 any 2001:C::/61
+ permit ipv6 any any
+exit
+interface GigabitEthernet0/1.60
+ ip access-group GUESTS-ACL in
+ ipv6 traffic-filter GUESTS-V6-ACL in
+exit
+
+! 10b: VoIP sem acesso a Internet
+ip access-list extended VOIP-ACL
+ remark DHCP
+ permit udp any any eq bootps
+ remark So trafego interno (CME, TFTP, RTP entre sites)
+ permit ip 172.20.11.64 0.0.0.31 172.20.0.0 0.0.15.255
+ remark Internet bloqueada
+ deny ip any any log
+exit
+interface GigabitEthernet0/1.40
+ ip access-group VOIP-ACL in
+exit
+
+! 10d: SSH permitido apenas a partir de ADMIN e STAFF
+ip access-list standard SSH-ACL
+ remark ADMINISTRATION Zagreb
+ permit 172.20.4.0 0.0.0.255
+ remark STAFF Zagreb / Pula / Split
+ permit 172.20.5.0 0.0.0.255
+ permit 172.20.10.128 0.0.0.127
+ permit 172.20.12.0 0.0.0.127
+ deny any log
+exit
+line vty 0 15
+ access-class SSH-ACL in
 exit
 end
 copy running-config startup-config
