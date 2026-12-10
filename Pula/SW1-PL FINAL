@@ -5,7 +5,9 @@
 !   Fa0/1 -> PC (dados VLAN 30 STAFF)
 !   Fa0/16 -> IP Phone (voz VLAN 40)
 !   Fa0/21-22 -> AP (se estiver no lab)
-! ATENCAO: no CCNA2 o trunk para o router era a Fa0/1. No lab fisico e a Fa0/2.
+! ATENCAO: no SRWE o trunk para o router era a Fa0/1. No lab fisico e a Fa0/2.
+! SDM dual-ipv4-and-ipv6 TEM de estar ativo, senao o "ipv6 address" da Vlan6 e recusado.
+! COMO COLAR: escrever "configure terminal" A MAO e colar bloco a bloco (delay 10-20 ms).
 ! ============================================================
 
 ! ---- Parte 1: limpar e reiniciar (executar A PARTE) ----
@@ -20,7 +22,7 @@
 ! end
 ! reload
 
-! ============ A PARTIR DAQUI COLAR TUDO DE UMA VEZ ============
+! ============ A PARTIR DAQUI: COLAR BLOCO A BLOCO ============
 
 ! ---- Base (SRWE) ----
 enable

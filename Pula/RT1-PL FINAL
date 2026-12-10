@@ -2,14 +2,15 @@
 ! ============================================================
 ! CABLAGEM (desenho do lab):
 !   G0/1 -> SW1-Pl Fa0/2 (trunk, subinterfaces) | G0/2 -> ISEP ACADEMY (DHCP)
-! ANTES DE COLAR:
-!   - Substituir <IP_PUB_ZG>, <IP_PUB_PL>, <IP_PUB_ST> pelos IPs que o DHCP da
-!     ISEP deu a G0/2 de cada router (show ip interface brief)
-!   - Substituir <MAC_TEL_PL> pelo MAC do IP Phone (SW1-Pl Fa0/16),
-!     formato MMMM.MMMM.MMMM
-!   - Ficheiro CP7912080004SCCP080108A.sbin na flash (ver ORDEM.md) antes da Parte 7
-! Se o router for um 4221 (portas Gi0/0/x), trocar GigabitEthernet0/1 e 0/2
-! pelos nomes reais (show ip interface brief).
+! IPs publicos (DHCP da ISEP, confirmados no lab): ZG 172.16.200.51,
+!   PL 172.16.200.48, ST 172.16.200.49, gateway 172.16.200.254.
+!   Se o DHCP mudar algum, trocar nas chaves ISAKMP, ACLs VPN, peers e tuneis.
+! FALTA SO: <MAC_TEL_PL> = MAC do IP Phone (no SW1-Pl:
+!   show mac address-table interface fa0/16, entrada na VLAN 40), formato MMMM.MMMM.MMMM
+! Firmware CP7912080004SCCP080108A.sbin na flash antes da Parte 7 (ver ORDEM.md).
+! Router precisa da licenca uck9 para a telefonia (show license).
+! COMO COLAR: a consola come linhas. Escrever "configure terminal" A MAO e
+!   colar um bloco (---- Parte ----) de cada vez, com delay de 10-20 ms por linha.
 ! ============================================================
 
 ! ---- Parte 1: limpar e reiniciar (executar A PARTE) ----
@@ -17,7 +18,7 @@
 ! erase startup-config
 ! reload
 
-! ============ A PARTIR DAQUI COLAR TUDO DE UMA VEZ ============
+! ============ A PARTIR DAQUI: COLAR BLOCO A BLOCO ============
 
 ! ---- Base (SRWE) ----
 enable
@@ -211,29 +212,29 @@ crypto isakmp policy 100
  authentication pre-share
  group 5
 exit
-crypto isakmp key z4gr3bPvl4 address <IP_PUB_ZG>
-crypto isakmp key Pvl4$pl1t address <IP_PUB_ST>
+crypto isakmp key z4gr3bPvl4 address 172.16.200.51
+crypto isakmp key Pvl4$pl1t address 172.16.200.49
 
 crypto ipsec transform-set TSET esp-aes 128 esp-sha-hmac
  mode tunnel
 exit
 
 ip access-list extended VPN-PL-ZG
- permit gre host <IP_PUB_PL> host <IP_PUB_ZG>
+ permit gre host 172.16.200.48 host 172.16.200.51
  deny ip any any
 exit
 ip access-list extended VPN-PL-ST
- permit gre host <IP_PUB_PL> host <IP_PUB_ST>
+ permit gre host 172.16.200.48 host 172.16.200.49
  deny ip any any
 exit
 
 crypto map CROATIA 10 ipsec-isakmp
- set peer <IP_PUB_ZG>
+ set peer 172.16.200.51
  set transform-set TSET
  match address VPN-PL-ZG
 exit
 crypto map CROATIA 20 ipsec-isakmp
- set peer <IP_PUB_ST>
+ set peer 172.16.200.49
  set transform-set TSET
  match address VPN-PL-ST
 exit
@@ -249,7 +250,7 @@ interface Tunnel102
  ip mtu 1400
  ip tcp adjust-mss 1360
  tunnel source GigabitEthernet0/2
- tunnel destination <IP_PUB_ZG>
+ tunnel destination 172.16.200.51
  no shutdown
 exit
 interface Tunnel203
@@ -259,7 +260,7 @@ interface Tunnel203
  ip mtu 1400
  ip tcp adjust-mss 1360
  tunnel source GigabitEthernet0/2
- tunnel destination <IP_PUB_ST>
+ tunnel destination 172.16.200.49
  no shutdown
 exit
 
@@ -459,10 +460,6 @@ copy running-config startup-config
 ! no ip route 172.20.12.0 255.255.254.0 10.0.0.1 200
 ! (confirmar com "show running-config | include ip route" e apagar as que sobrarem)
 ! end
-
-! ---- Se "ip route 0.0.0.0 0.0.0.0 dhcp" nao for aceite ----
-! show dhcp lease   (ver o "Default router")
-! ip route 0.0.0.0 0.0.0.0 <GATEWAY_DHCP_ISEP>
 
 ! ---- Verificacao ----
 ! show ip interface brief
