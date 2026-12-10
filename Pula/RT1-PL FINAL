@@ -1,23 +1,13 @@
 ! ---- Parte 2: limpar e reiniciar (responder [confirm] com Enter) ----
 enable
 erase startup-config
-delete flash:vlan.dat
-reload
-
-! ---- Parte 2 (cont.): SDM com IPv6 (2960/3560/3750). Em 3650/IOS-XE saltar ----
-enable
-show sdm prefer
-configure terminal
-sdm prefer dual-ipv4-and-ipv6 default
-end
-copy running-config startup-config
 reload
 
 ! ---- Parte 3: configuracao inicial ----
 enable
 configure terminal
 no ip domain-lookup
-hostname SW1-Pl
+hostname RT1-Pl
 ip domain-name isepacademy.ccna.itn.com
 security passwords min-length 10
 service password-encryption
@@ -51,119 +41,249 @@ ip host SW1-St 172.20.13.234
 end
 copy running-config startup-config
 
-! ---- Parte 5 + 6 + 7: VLANs, trunks, acesso, gestao, STP ----
+! ---- Parte 3 (ENSA) + Parte 6: Interfaces e subinterfaces (VLAN 40 VoIP substitui Loopback1) ----
 enable
 configure terminal
-vlan 5
- name APs
-vlan 6
- name MANAGEMENT
-vlan 7
- name NATIVE
-vlan 10
- name SERVERS
-vlan 20
- name ADMINISTRATION
-vlan 30
- name STAFF
-vlan 40
- name VOIP
-vlan 50
- name WIRELESS
-vlan 60
- name GUESTS
-vlan 99
- name BLACKHOLE
-exit
-spanning-tree mode rapid-pvst
+ipv6 unicast-routing
 
-! Trunk para o router (diagrama ENSA: SW1-Pl Fa0/2 -> RT1-Pl G0/1)
-interface FastEthernet0/2
- description Trunk to RT1-Pl G0/1
- switchport mode trunk
- switchport trunk native vlan 7
- switchport trunk allowed vlan 5,6,30,40,50,60
- switchport nonegotiate
+interface GigabitEthernet0/1
+ description Trunk to SW1-Pl Fa0/2
+ no ip address
+ no shutdown
+exit
+interface GigabitEthernet0/1.5
+ description APs (Pula)
+ encapsulation dot1Q 5
+ ip address 172.20.11.97 255.255.255.248
+ ipv6 address 2001:B:0:6::1/64
+ ipv6 address FE80::5 link-local
+ no shutdown
+exit
+interface GigabitEthernet0/1.6
+ description Management (Pula)
+ encapsulation dot1Q 6
+ ip address 172.20.11.105 255.255.255.248
+ ipv6 address 2001:B:0:7::1/64
+ ipv6 address FE80::6 link-local
+ no shutdown
+exit
+interface GigabitEthernet0/1.7
+ description Native VLAN 7
+ encapsulation dot1Q 7 native
+ no shutdown
+exit
+interface GigabitEthernet0/1.30
+ description Staff (Pula)
+ encapsulation dot1Q 30
+ ip address 172.20.10.129 255.255.255.128
+ ipv6 address 2001:B:0:3::1/64
+ ipv6 address FE80::30 link-local
+ no shutdown
+exit
+interface GigabitEthernet0/1.40
+ description VoIP VLAN 40 (ex-Design)
+ encapsulation dot1Q 40
+ ip address 172.20.11.65 255.255.255.224
+ ipv6 address 2001:B:0:5::1/64
+ ipv6 address FE80::40 link-local
+ no shutdown
+exit
+interface GigabitEthernet0/1.50
+ description Wireless-Pl
+ encapsulation dot1Q 50
+ ip address 172.20.9.1 255.255.255.0
+ ipv6 address 2001:B:0:1::1/64
+ ipv6 address FE80::50 link-local
+ no shutdown
+exit
+interface GigabitEthernet0/1.60
+ description Guests-Pl
+ encapsulation dot1Q 60
+ ip address 172.20.11.1 255.255.255.192
+ ipv6 address 2001:B:0:4::1/64
+ ipv6 address FE80::60 link-local
  no shutdown
 exit
 
-! Portas de acesso: Staff (VLAN 30) + Voice (VLAN 40) (Fa0/1 = PC, Fa0/16 = IP Phone)
-interface range FastEthernet0/1 , FastEthernet0/3 - 20
- description Access Staff VLAN 30 + Voice VLAN 40
- switchport mode access
- switchport access vlan 30
- switchport voice vlan 40
+interface GigabitEthernet0/2
+ description Internet Connection - ISEP ACADEMY
+ ip address dhcp
  no shutdown
 exit
 
-! Trunk para APs
-interface range FastEthernet0/21 - 22
- description Trunk to AP1-Pl
- switchport mode trunk
- switchport trunk native vlan 5
- switchport trunk allowed vlan 5,50,60
- switchport nonegotiate
+interface Loopback0
+ description Engineering (LAN simulada)
+ ip address 172.20.8.1 255.255.255.0
+ ipv6 address 2001:B::1/64
+ ipv6 address FE80::10 link-local
+ ip ospf network point-to-point
+exit
+interface Loopback2
+ description Communication (LAN simulada)
+ ip address 172.20.10.1 255.255.255.128
+ ipv6 address 2001:B:0:2::1/64
+ ipv6 address FE80::12 link-local
+ ip ospf network point-to-point
+exit
+
+! ---- Parte 4: IPsec VPN (GRE sobre IPsec) ----
+crypto isakmp policy 100
+ encr aes 128
+ hash sha
+ authentication pre-share
+ group 5
+exit
+crypto isakmp key z4gr3bPvl4 address <IP_PUB_ZG>
+crypto isakmp key Pvl4$pl1t address <IP_PUB_ST>
+
+crypto ipsec transform-set TSET esp-aes 128 esp-sha-hmac
+ mode tunnel
+exit
+
+ip access-list extended VPN-PL-ZG
+ permit gre host <IP_PUB_PL> host <IP_PUB_ZG>
+ deny ip any any
+exit
+ip access-list extended VPN-PL-ST
+ permit gre host <IP_PUB_PL> host <IP_PUB_ST>
+ deny ip any any
+exit
+
+crypto map CROATIA 10 ipsec-isakmp
+ set peer <IP_PUB_ZG>
+ set transform-set TSET
+ match address VPN-PL-ZG
+exit
+crypto map CROATIA 20 ipsec-isakmp
+ set peer <IP_PUB_ST>
+ set transform-set TSET
+ match address VPN-PL-ST
+exit
+
+interface GigabitEthernet0/2
+ crypto map CROATIA
+exit
+
+interface Tunnel102
+ description GRE/IPsec Tunnel Pula-Zagreb
+ ip address 10.0.0.2 255.255.255.252
+ ipv6 address FE80::2:1 link-local
+ ip mtu 1400
+ ip tcp adjust-mss 1360
+ tunnel source GigabitEthernet0/2
+ tunnel destination <IP_PUB_ZG>
+ no shutdown
+exit
+interface Tunnel203
+ description GRE/IPsec Tunnel Pula-Split
+ ip address 10.0.0.9 255.255.255.252
+ ipv6 address FE80::2:3 link-local
+ ip mtu 1400
+ ip tcp adjust-mss 1360
+ tunnel source GigabitEthernet0/2
+ tunnel destination <IP_PUB_ST>
  no shutdown
 exit
 
-! Portas nao usadas
-interface range FastEthernet0/23 - 24 , GigabitEthernet0/1 - 2
- description Unused
- switchport mode access
- switchport access vlan 99
- shutdown
+! ---- Parte 5: OSPF 100 + default route do DHCP + rotas IPv6 ----
+ip route 0.0.0.0 0.0.0.0 dhcp
+
+router ospf 100
+ router-id 2.2.2.2
+ passive-interface default
+ no passive-interface Tunnel102
+ no passive-interface Tunnel203
+ network 10.0.0.2 0.0.0.0 area 0
+ network 10.0.0.9 0.0.0.0 area 0
+ network 172.20.8.1 0.0.0.0 area 0
+ network 172.20.10.1 0.0.0.0 area 0
+ network 172.20.11.97 0.0.0.0 area 0
+ network 172.20.11.105 0.0.0.0 area 0
+ network 172.20.10.129 0.0.0.0 area 0
+ network 172.20.11.65 0.0.0.0 area 0
+ network 172.20.9.1 0.0.0.0 area 0
+ network 172.20.11.1 0.0.0.0 area 0
+ default-information originate
 exit
 
-! Management SVI
-interface Vlan6
- description Management
- ip address 172.20.11.106 255.255.255.248
- ipv6 address 2001:B:0:7::2/64
- ipv6 address FE80::2 link-local
- no shutdown
-exit
-ip default-gateway 172.20.11.105
+ipv6 route 2001:A::/61 Tunnel102 FE80::1:2
+ipv6 route 2001:A::/61 Tunnel203 FE80::3:2 200
+ipv6 route 2001:C::/61 Tunnel203 FE80::3:2
+ipv6 route 2001:C::/61 Tunnel102 FE80::1:2 200
 
-! ---- Parte 10: seguranca ----
-interface range FastEthernet0/1 , FastEthernet0/3 - 20
- switchport port-security
- switchport port-security maximum 5
- switchport port-security violation shutdown
- switchport port-security aging time 5
- switchport port-security aging type inactivity
- spanning-tree portfast
- spanning-tree bpduguard enable
- ip dhcp snooping limit rate 5
-exit
-spanning-tree portfast bpduguard default
-interface FastEthernet0/2
- ip dhcp snooping trust
- ip arp inspection trust
-exit
-interface range FastEthernet0/21 - 22
- ip dhcp snooping trust
-exit
-ip dhcp snooping vlan 5,6,30,40,50,60
-no ip dhcp snooping information option
-ip dhcp snooping
-ip arp inspection vlan 30
-end
-copy running-config startup-config
+! ---- Parte 8: DHCPv4 e DHCPv6 ----
+ip dhcp excluded-address 172.20.10.129
+ip dhcp excluded-address 172.20.9.1
+ip dhcp excluded-address 172.20.11.1
+ip dhcp excluded-address 172.20.11.65
 
-! ---- Parte 8 (ENSA): NTP ----
-enable
-configure terminal
-ntp server 172.20.7.97
-end
-copy running-config startup-config
+ip dhcp pool STAFF-PL
+ network 172.20.10.128 255.255.255.128
+ default-router 172.20.10.129
+ dns-server 8.8.8.8
+ domain-name isepacademy.ccna.itn.com
+exit
+ip dhcp pool WIRELESS-PL
+ network 172.20.9.0 255.255.255.0
+ default-router 172.20.9.1
+ dns-server 8.8.8.8
+ domain-name isepacademy.ccna.itn.com
+exit
+ip dhcp pool GUESTS-PL
+ network 172.20.11.0 255.255.255.192
+ default-router 172.20.11.1
+ dns-server 8.8.8.8
+ domain-name isepacademy.ccna.itn.com
+exit
+ip dhcp pool VOIP-PL
+ network 172.20.11.64 255.255.255.224
+ default-router 172.20.11.65
+ dns-server 8.8.8.8
+ option 150 ip 172.20.11.65
+ lease 1
+exit
 
-! ---- Parte 9 (ENSA): SNMP e Syslog ----
-enable
-configure terminal
-snmp-server community cisco RO
-snmp-server location Pula-SW1
-snmp-server contact admin@isepacademy.ccna.itn.com
-logging 172.20.7.37
-logging trap informational
+ipv6 dhcp pool STAFF-PL-V6
+ address prefix 2001:B:0:3::/64
+ dns-server 2001:4860:4860::8888
+ domain-name isepacademy.ccna.itn.com
+exit
+ipv6 dhcp pool WIRELESS-PL-V6
+ address prefix 2001:B:0:1::/64
+ dns-server 2001:4860:4860::8888
+ domain-name isepacademy.ccna.itn.com
+exit
+ipv6 dhcp pool GUESTS-PL-V6
+ address prefix 2001:B:0:4::/64
+ dns-server 2001:4860:4860::8888
+ domain-name isepacademy.ccna.itn.com
+exit
+ipv6 dhcp pool VOIP-PL-V6
+ address prefix 2001:B:0:5::/64
+ dns-server 2001:4860:4860::8888
+ domain-name isepacademy.ccna.itn.com
+exit
+
+interface GigabitEthernet0/1.30
+ ipv6 dhcp server STAFF-PL-V6
+ ipv6 nd managed-config-flag
+ ipv6 nd other-config-flag
+exit
+interface GigabitEthernet0/1.50
+ ipv6 dhcp server WIRELESS-PL-V6
+ ipv6 nd managed-config-flag
+ ipv6 nd other-config-flag
+exit
+interface GigabitEthernet0/1.60
+ ipv6 dhcp server GUESTS-PL-V6
+ ipv6 nd managed-config-flag
+ ipv6 nd other-config-flag
+exit
+interface GigabitEthernet0/1.40
+ ipv6 dhcp server VOIP-PL-V6
+ ipv6 nd managed-config-flag
+ ipv6 nd other-config-flag
+exit
+
 end
 copy running-config startup-config
