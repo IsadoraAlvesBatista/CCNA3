@@ -266,7 +266,8 @@ interface Tunnel203
 exit
 
 ! ---- Parte 5: OSPF 100 + default route do DHCP ----
-ip route 0.0.0.0 0.0.0.0 dhcp
+! gateway que o DHCP da ISEP deu a Gi0/0/2 (show ip route 0.0.0.0) - no lab: 172.16.200.254
+ip route 0.0.0.0 0.0.0.0 172.16.200.254
 
 router ospf 100
  router-id 3.3.3.3
