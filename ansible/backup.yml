@@ -1,0 +1,26 @@
+---
+# Parte 11 - Backup da running-config de todos os equipamentos intermedios
+# Uso (dentro do WSL, nesta pasta):  ansible-playbook backup.yml
+- name: Backup das configuracoes Cisco
+  hosts: cisco
+  gather_facts: no
+
+  tasks:
+    - name: Ler a running-config
+      cisco.ios.ios_command:
+        commands:
+          - show running-config
+      register: run
+
+    - name: Criar a pasta backups/
+      ansible.builtin.file:
+        path: "{{ playbook_dir }}/backups"
+        state: directory
+      delegate_to: localhost
+      run_once: true
+
+    - name: Guardar em backups/<equipamento>_<data>.cfg
+      ansible.builtin.copy:
+        content: "{{ run.stdout[0] }}\n"
+        dest: "{{ playbook_dir }}/backups/{{ inventory_hostname }}_{{ lookup('pipe', 'date +%Y%m%d-%H%M') }}.cfg"
+      delegate_to: localhost

@@ -2,6 +2,8 @@
 
 Continuação do CCNA2 (SRWE). As bases de configuração são os ficheiros por equipamento de Zagreb, Pula e Split. Este README regista **o que muda no CCNA3** e o **plano de endereçamento completo e atualizado**.
 
+> **Configs finais para colar:** ficheiros `FINAL` de cada pasta (Zagreb, Pula, Split) e `ansible/`. A ordem de configuração e as correções a este README estão em [ORDEM.md](ORDEM.md). Onde o README e os `FINAL` diferirem, valem os `FINAL`.
+
 ## Índice
 
 1. [Visão geral](#visão-geral)
