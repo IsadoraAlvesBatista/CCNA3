@@ -1,6 +1,6 @@
 ! DHCP-SRV (router etiqueta RT1.3 a fazer de servidor) - CONFIG FINAL ENSA
 ! ============================================================
-! CABLAGEM (desenho do lab): G0/0 -> SW1-Zg Fa0/3 (VLAN 10 Servers)
+! CABLAGEM (desenho do lab): G0/0 -> SW1-Zg Fa0/2 (VLAN 10 Servers)
 ! Papeis: servidor DHCPv4/DHCPv6 de Zagreb, servidor http/https/ssh (port
 !         forwarding no RT1-Zg) e Call Manager (CME) de Zagreb.
 ! ANTES DE COLAR A PARTE 7:
@@ -57,7 +57,7 @@ clock summer-time WEST recurring last Sun Mar 1:00 last Sun Oct 2:00
 ! ---- Interface e rota por defeito (servidor, nao faz routing dinamico) ----
 ipv6 unicast-routing
 interface GigabitEthernet0/0
- description Connection to SW1-Zg Fa0/3 (Servers VLAN 10)
+ description Connection to SW1-Zg Fa0/2 (Servers VLAN 10)
  ip address 172.20.7.36 255.255.255.224
  ipv6 address 2001:A:0:6::5/64
  ipv6 address FE80::36 link-local
@@ -171,7 +171,7 @@ ephone 1
  button 1:1
 exit
 ephone 2
- mac-address 04C5.A4B0.7B16
+ mac-address 0015.63AC.AACD
  type 7912
  button 1:2
 exit
@@ -215,12 +215,8 @@ configure terminal
 ! ---- Parte 8: NTP ----
 ntp server 172.20.7.97
 
-! ---- Parte 9 + 10c: SNMP e Syslog ----
-ip access-list standard SNMP-ACL
- permit host 172.20.7.37
- deny any log
-exit
-snmp-server community cisco RO SNMP-ACL
+! ---- Parte 9: SNMP e Syslog ----
+snmp-server community cisco RO
 snmp-server location Zagreb
 snmp-server contact admin@isepacademy.ccna.itn.com
 snmp-server trap-source GigabitEthernet0/0
@@ -232,6 +228,13 @@ logging on
 logging trap informational
 logging source-interface GigabitEthernet0/0
 logging host 172.20.7.37
+
+! ---- Parte 10c: pedidos SNMP so a partir do Server 1 (LibreNMS) ----
+ip access-list standard SNMP-ACL
+ permit host 172.20.7.37
+ deny any log
+exit
+snmp-server community cisco RO SNMP-ACL
 
 ! ---- Parte 10d: SSH ----
 ! Dentro da empresa so ADMIN e STAFF. As ultimas 3 linhas existem porque a
