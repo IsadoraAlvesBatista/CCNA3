@@ -2,7 +2,7 @@
 ! ============================================================
 ! CABLAGEM (desenho do lab):
 !   G0/1 -> MLS2-Zg Fa0/4 | G0/2 -> MLS1-Zg Fa0/5
-!   Fa0/2 -> Server 1 / LibreNMS (VLAN 10) | Fa0/3 -> DHCP-SRV G0/0 (VLAN 10)
+!   Fa0/2 -> DHCP-SRV G0/0 (VLAN 10) | Fa0/3 -> Server 1 / LibreNMS (VLAN 10)
 !   Fa0/10 -> IP Phone (voz VLAN 40) com o PC1 atras (dados VLAN 20 ADMIN)
 ! ============================================================
 
@@ -100,14 +100,14 @@ interface GigabitEthernet0/2
  no shutdown
 exit
 interface FastEthernet0/2
- description Server 1 - LibreNMS (VLAN 10)
+ description DHCP-SRV G0/0 (VLAN 10)
  switchport mode access
  switchport access vlan 10
  switchport nonegotiate
  no shutdown
 exit
 interface FastEthernet0/3
- description DHCP-SRV G0/0 (VLAN 10)
+ description Server 1 - LibreNMS (VLAN 10)
  switchport mode access
  switchport access vlan 10
  switchport nonegotiate
@@ -167,14 +167,14 @@ interface range GigabitEthernet0/1 - 2
  ip dhcp snooping trust
  ip arp inspection trust
 exit
-! Fa0/3 = DHCP-SRV (servidor DHCP) ; Fa0/2 (Server 1) e Fa0/3 tem IP fixo -> confiar no DAI
-interface FastEthernet0/3
+! Fa0/2 = DHCP-SRV (servidor DHCP) ; Fa0/2 e Fa0/3 (Server 1) tem IP fixo -> confiar no DAI
+interface FastEthernet0/2
  ip dhcp snooping trust
 exit
 interface range FastEthernet0/2 - 3
  ip arp inspection trust
 exit
-interface range FastEthernet0/1 - 2 , FastEthernet0/4 - 20
+interface range FastEthernet0/1 , FastEthernet0/3 - 20
  ip dhcp snooping limit rate 5
 exit
 ip dhcp snooping vlan 5,6,10,20,30,40,50,60
@@ -185,12 +185,8 @@ ip arp inspection vlan 10,20,30
 ! ---- Parte 8: NTP (servidor de Zagreb) ----
 ntp server 172.20.7.97
 
-! ---- Parte 9 + 10c: SNMP e Syslog ----
-ip access-list standard SNMP-ACL
- permit host 172.20.7.37
- deny any log
-exit
-snmp-server community cisco RO SNMP-ACL
+! ---- Parte 9: SNMP e Syslog ----
+snmp-server community cisco RO
 snmp-server location Zagreb
 snmp-server contact admin@isepacademy.ccna.itn.com
 snmp-server trap-source Vlan6
@@ -201,6 +197,13 @@ logging on
 logging trap informational
 logging source-interface Vlan6
 logging host 172.20.7.37
+
+! ---- Parte 10c: pedidos SNMP so a partir do Server 1 (LibreNMS) ----
+ip access-list standard SNMP-ACL
+ permit host 172.20.7.37
+ deny any log
+exit
+snmp-server community cisco RO SNMP-ACL
 
 ! ---- Parte 10d: SSH so a partir de ADMIN e STAFF ----
 ip access-list standard SSH-ACL
