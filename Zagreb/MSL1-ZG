@@ -1,20 +1,28 @@
-! MLS1-Zg
+! MLS1-Zg (3560, etiqueta SW6.1) - CONFIG FINAL ENSA
+! ============================================================
+! CABLAGEM (desenho do lab):
+!   Fa0/1 -> RT1-Zg G0/0 (routed port)
+!   Fa0/2-3 -> MLS2-Zg (EtherChannel Po1; se so houver 1 cabo, funciona na mesma)
+!   Fa0/4 -> SW2-Zg G0/1 | Fa0/5 -> SW1-Zg G0/2
+! Se o MLS for um 3650/3850 (portas Gi1/0/x), trocar FastEthernet0/x por
+! GigabitEthernet1/0/x e saltar o passo do SDM.
+! ============================================================
 
-! ---- Parte 2: limpar e reiniciar (responder [confirm] com Enter) ----
-enable
-erase startup-config
-delete flash:vlan.dat
-reload
-! ---- Parte 2 (cont.): SDM com IPv6 (2960/3560/3750). Em 3650/IOS-XE o comando nao existe: saltar ----
-enable
-show sdm prefer
-configure terminal
-sdm prefer dual-ipv4-and-ipv6 default
-end
-copy running-config startup-config
-reload
-! (apos o reload continuar abaixo)
-! ---- Parte 3: configuracao inicial ----
+! ---- Parte 1: limpar e reiniciar (executar A PARTE) ----
+! enable
+! erase startup-config
+! delete flash:vlan.dat
+! reload
+! ---- SDM com IPv6 (so 2960/3560/3750, executar A PARTE, implica reload) ----
+! show sdm prefer
+! configure terminal
+! sdm prefer dual-ipv4-and-ipv6 default
+! end
+! reload
+
+! ============ A PARTIR DAQUI COLAR TUDO DE UMA VEZ ============
+
+! ---- Base (SRWE) ----
 enable
 configure terminal
 no ip domain-lookup
@@ -49,11 +57,10 @@ ip host SW1-Zg 172.20.7.4
 ip host SW2-Zg 172.20.7.5
 ip host SW1-Pl 172.20.11.106
 ip host SW1-St 172.20.13.234
-end
-copy running-config startup-config
-! ---- Parte 4/5: EtherChannel (Po1, sem PAgP/LACP), VLANs, trunks ----
-enable
-configure terminal
+clock timezone WET 0 0
+clock summer-time WEST recurring last Sun Mar 1:00 last Sun Oct 2:00
+
+! ---- VLANs ----
 vlan 5
  name APs
 vlan 6
@@ -75,7 +82,9 @@ vlan 60
 vlan 99
  name BLACKHOLE
 exit
-interface range GigabitEthernet1/0/2-3
+
+! ---- EtherChannel e trunks ----
+interface range FastEthernet0/2 - 3
  description EtherChannel member to MLS2-Zg
  switchport trunk encapsulation dot1q
  switchport mode trunk
@@ -93,8 +102,8 @@ interface Port-channel1
  switchport trunk allowed vlan except 99
  switchport nonegotiate
 exit
-interface GigabitEthernet1/0/4
- description Trunk to SW1-Zg
+interface FastEthernet0/4
+ description Trunk to SW2-Zg G0/1
  switchport trunk encapsulation dot1q
  switchport mode trunk
  switchport trunk native vlan 7
@@ -102,8 +111,8 @@ interface GigabitEthernet1/0/4
  switchport nonegotiate
  no shutdown
 exit
-interface GigabitEthernet1/0/5
- description Trunk to SW2-Zg
+interface FastEthernet0/5
+ description Trunk to SW1-Zg G0/2
  switchport trunk encapsulation dot1q
  switchport mode trunk
  switchport trunk native vlan 7
@@ -111,7 +120,14 @@ interface GigabitEthernet1/0/5
  switchport nonegotiate
  no shutdown
 exit
-interface range GigabitEthernet1/0/6-24
+interface range FastEthernet0/6 - 24
+ description Unused
+ switchport mode access
+ switchport access vlan 99
+ switchport nonegotiate
+ shutdown
+exit
+interface range GigabitEthernet0/1 - 2
  description Unused
  switchport mode access
  switchport access vlan 99
@@ -119,11 +135,11 @@ interface range GigabitEthernet1/0/6-24
  shutdown
 exit
 
-! ---- Parte 6: routing, interface para o RT1-Zg e SVIs ----
+! ---- Routing, ligacao ao RT1-Zg e SVIs ----
 ip routing
 ipv6 unicast-routing
-interface GigabitEthernet1/0/1
- description Connection to RT1-Zg
+interface FastEthernet0/1
+ description Connection to RT1-Zg G0/0
  no switchport
  ip address 172.20.7.98 255.255.255.252
  ipv6 address FE80::11 link-local
@@ -134,6 +150,10 @@ interface Vlan5
  ip address 172.20.7.65 255.255.255.224
  ipv6 address 2001:A:0:7::1/64
  ipv6 address FE80::1:5 link-local
+ standby version 2
+ standby 5 ip 172.20.7.67
+ standby 5 priority 110
+ standby 5 preempt
  no shutdown
 exit
 interface Vlan6
@@ -141,6 +161,10 @@ interface Vlan6
  ip address 172.20.7.1 255.255.255.224
  ipv6 address 2001:A:0:5::1/64
  ipv6 address FE80::1:6 link-local
+ standby version 2
+ standby 6 ip 172.20.7.3
+ standby 6 priority 110
+ standby 6 preempt
  no shutdown
 exit
 interface Vlan10
@@ -148,6 +172,10 @@ interface Vlan10
  ip address 172.20.7.33 255.255.255.224
  ipv6 address 2001:A:0:6::1/64
  ipv6 address FE80::1:10 link-local
+ standby version 2
+ standby 10 ip 172.20.7.35
+ standby 10 priority 110
+ standby 10 preempt
  no shutdown
 exit
 interface Vlan20
@@ -155,6 +183,10 @@ interface Vlan20
  ip address 172.20.4.1 255.255.255.0
  ipv6 address 2001:A:0:2::1/64
  ipv6 address FE80::1:20 link-local
+ standby version 2
+ standby 20 ip 172.20.4.3
+ standby 20 priority 110
+ standby 20 preempt
  no shutdown
 exit
 interface Vlan30
@@ -162,6 +194,10 @@ interface Vlan30
  ip address 172.20.5.1 255.255.255.0
  ipv6 address 2001:A:0:3::1/64
  ipv6 address FE80::1:30 link-local
+ standby version 2
+ standby 30 ip 172.20.5.3
+ standby 30 priority 110
+ standby 30 preempt
  no shutdown
 exit
 interface Vlan40
@@ -169,6 +205,10 @@ interface Vlan40
  ip address 172.20.0.1 255.255.254.0
  ipv6 address 2001:A::1/64
  ipv6 address FE80::1:40 link-local
+ standby version 2
+ standby 40 ip 172.20.0.3
+ standby 40 priority 90
+ standby 40 preempt
  no shutdown
 exit
 interface Vlan50
@@ -176,6 +216,10 @@ interface Vlan50
  ip address 172.20.2.1 255.255.254.0
  ipv6 address 2001:A:0:1::1/64
  ipv6 address FE80::1:50 link-local
+ standby version 2
+ standby 50 ip 172.20.2.3
+ standby 50 priority 90
+ standby 50 preempt
  no shutdown
 exit
 interface Vlan60
@@ -183,73 +227,27 @@ interface Vlan60
  ip address 172.20.6.1 255.255.255.0
  ipv6 address 2001:A:0:4::1/64
  ipv6 address FE80::1:60 link-local
+ standby version 2
+ standby 60 ip 172.20.6.3
+ standby 60 priority 90
+ standby 60 preempt
  no shutdown
 exit
 ! ---- Relay DHCP (servidor = DHCP-SRV) ----
-interface range Vlan20, Vlan30, Vlan40, Vlan50, Vlan60
+interface range Vlan20 , Vlan30 , Vlan40 , Vlan50 , Vlan60
  ip helper-address 172.20.7.36
  ipv6 dhcp relay destination 2001:A:0:6::5
  ipv6 nd managed-config-flag
  ipv6 nd other-config-flag
 exit
 
-! ---- Parte 7: STP ----
+! ---- STP ----
 spanning-tree mode rapid-pvst
 spanning-tree vlan 5,6,10,20,30 root primary
 spanning-tree vlan 40,50,60 root secondary
 
-! ---- Parte 9: HSRP v2 (IPv4) ----
-interface Vlan5
- standby version 2
- standby 5 ip 172.20.7.67
- standby 5 priority 110
- standby 5 preempt
-exit
-interface Vlan6
- standby version 2
- standby 6 ip 172.20.7.3
- standby 6 priority 110
- standby 6 preempt
-exit
-interface Vlan10
- standby version 2
- standby 10 ip 172.20.7.35
- standby 10 priority 110
- standby 10 preempt
-exit
-interface Vlan20
- standby version 2
- standby 20 ip 172.20.4.3
- standby 20 priority 110
- standby 20 preempt
-exit
-interface Vlan30
- standby version 2
- standby 30 ip 172.20.5.3
- standby 30 priority 110
- standby 30 preempt
-exit
-interface Vlan40
- standby version 2
- standby 40 ip 172.20.0.3
- standby 40 priority 90
- standby 40 preempt
-exit
-interface Vlan50
- standby version 2
- standby 50 ip 172.20.2.3
- standby 50 priority 90
- standby 50 preempt
-exit
-interface Vlan60
- standby version 2
- standby 60 ip 172.20.6.3
- standby 60 priority 90
- standby 60 preempt
-exit
-
-! ---- Parte 10: DHCP snooping / DAI (trunks confiaveis) ----
-interface range GigabitEthernet1/0/4, GigabitEthernet1/0/5
+! ---- DHCP snooping / DAI (trunks confiaveis) ----
+interface range FastEthernet0/4 - 5
  ip dhcp snooping trust
  ip arp inspection trust
 exit
@@ -262,8 +260,112 @@ no ip dhcp snooping information option
 ip dhcp snooping
 ip arp inspection vlan 10,20,30
 
-! ---- Parte 11b: rotas por defeito para o RT1-Zg ----
-ip route 0.0.0.0 0.0.0.0 172.20.7.97
-ipv6 route ::/0 GigabitEthernet1/0/1 FE80::1
+! ---- Parte 5: OSPF 100 (sem rotas estaticas IPv4; default vem do RT1-Zg por OSPF) ----
+router ospf 100
+ router-id 1.1.1.2
+ passive-interface default
+ no passive-interface FastEthernet0/1
+ network 172.20.7.98 0.0.0.0 area 0
+ network 172.20.7.65 0.0.0.0 area 0
+ network 172.20.7.1 0.0.0.0 area 0
+ network 172.20.7.33 0.0.0.0 area 0
+ network 172.20.4.1 0.0.0.0 area 0
+ network 172.20.5.1 0.0.0.0 area 0
+ network 172.20.0.1 0.0.0.0 area 0
+ network 172.20.2.1 0.0.0.0 area 0
+ network 172.20.6.1 0.0.0.0 area 0
+exit
+! IPv6 continua estatico (OSPF so IPv4)
+ipv6 route ::/0 FastEthernet0/1 FE80::1:1
+
+! ---- Parte 8: NTP ----
+ntp server 172.20.7.97
+
+! ---- Parte 9 + 10c: SNMP e Syslog ----
+ip access-list standard SNMP-ACL
+ permit host 172.20.7.37
+ deny any log
+exit
+snmp-server community cisco RO SNMP-ACL
+snmp-server location Zagreb
+snmp-server contact admin@isepacademy.ccna.itn.com
+snmp-server trap-source Vlan6
+snmp-server host 172.20.7.37 version 2c cisco
+snmp-server enable traps
+service timestamps log datetime msec localtime show-timezone
+logging on
+logging trap informational
+logging source-interface Vlan6
+logging host 172.20.7.37
+
+! ---- Parte 10a: GUESTS so Internet ----
+ip access-list extended GUESTS-ACL
+ remark DHCP (via helper para o DHCP-SRV)
+ permit udp any any eq bootps
+ remark HSRPv2 do outro MLS
+ permit udp any host 224.0.0.102 eq 1985
+ remark Bloquear redes internas e tuneis
+ deny ip any 172.20.0.0 0.0.15.255
+ deny ip any 10.0.0.0 0.0.0.15
+ remark Resto = Internet
+ permit ip 172.20.6.0 0.0.0.255 any
+exit
+ipv6 access-list GUESTS-V6-ACL
+ deny ipv6 any 2001:A::/61
+ deny ipv6 any 2001:B::/61
+ deny ipv6 any 2001:C::/61
+ permit ipv6 any any
+exit
+interface Vlan60
+ ip access-group GUESTS-ACL in
+ ipv6 traffic-filter GUESTS-V6-ACL in
+exit
+
+! ---- Parte 10b: VoIP sem Internet ----
+ip access-list extended VOIP-ACL
+ remark DHCP
+ permit udp any any eq bootps
+ remark HSRPv2 do outro MLS
+ permit udp any host 224.0.0.102 eq 1985
+ remark So trafego interno (CME no DHCP-SRV, TFTP, RTP entre sites)
+ permit ip 172.20.0.0 0.0.1.255 172.20.0.0 0.0.15.255
+ remark Internet bloqueada
+ deny ip any any log
+exit
+interface Vlan40
+ ip access-group VOIP-ACL in
+exit
+
+! ---- Parte 10d: SSH so a partir de ADMIN e STAFF ----
+ip access-list standard SSH-ACL
+ remark ADMINISTRATION Zagreb
+ permit 172.20.4.0 0.0.0.255
+ remark STAFF Zagreb / Pula / Split
+ permit 172.20.5.0 0.0.0.255
+ permit 172.20.10.128 0.0.0.127
+ permit 172.20.12.0 0.0.0.127
+ deny any log
+exit
+line vty 0 15
+ access-class SSH-ACL in
+exit
+
 end
 copy running-config startup-config
+
+! ============================================================
+! REMOVER ESTATICAS SRWE (so se partiste da config do SRWE)
+! ============================================================
+! configure terminal
+! no ip route 0.0.0.0 0.0.0.0 172.20.7.97
+! no ipv6 route ::/0 FastEthernet0/1 FE80::1
+! end
+
+! ---- Verificacao ----
+! show etherchannel summary
+! show interfaces trunk
+! show standby brief
+! show ip ospf neighbor
+! show ip route
+! show access-lists
+! show ntp associations
