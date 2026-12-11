@@ -1,3 +1,4 @@
+! SW1-Pl (2960) - CONFIG FINAL ALINHADA ENSA
 ! ---- Parte 2: limpar e reiniciar (responder [confirm] com Enter) ----
 enable
 erase startup-config
@@ -17,7 +18,7 @@ reload
 enable
 configure terminal
 no ip domain-lookup
-hostname SW1-St
+hostname SW1-Pl
 ip domain-name isepacademy.ccna.itn.com
 security passwords min-length 10
 service password-encryption
@@ -75,9 +76,9 @@ vlan 99
 exit
 spanning-tree mode rapid-pvst
 
-! Trunk para o router (diagrama ENSA: SW1-St Fa0/2 -> RT1-St G0/0/1)
+! Trunk para o router (diagrama ENSA: SW1-Pl Fa0/2 -> RT1-Pl G0/1)
 interface FastEthernet0/2
- description Trunk to RT1-St G0/0/1
+ description Trunk to RT1-Pl G0/1
  switchport mode trunk
  switchport trunk native vlan 7
  switchport trunk allowed vlan 5,6,30,40,50,60
@@ -96,7 +97,7 @@ exit
 
 ! Trunk para APs
 interface range FastEthernet0/21 - 22
- description Trunk to AP1-St
+ description Trunk to AP1-Pl
  switchport mode trunk
  switchport trunk native vlan 5
  switchport trunk allowed vlan 5,50,60
@@ -115,12 +116,12 @@ exit
 ! Management SVI
 interface Vlan6
  description Management
- ip address 172.20.13.234 255.255.255.248
- ipv6 address 2001:C:0:7::2/64
+ ip address 172.20.11.106 255.255.255.248
+ ipv6 address 2001:B:0:7::2/64
  ipv6 address FE80::2 link-local
  no shutdown
 exit
-ip default-gateway 172.20.13.233
+ip default-gateway 172.20.11.105
 
 ! ---- Parte 10: seguranca ----
 interface range FastEthernet0/1 , FastEthernet0/3 - 20
@@ -155,15 +156,11 @@ ntp server 172.20.7.97
 end
 copy running-config startup-config
 
-! ---- Parte 9 + 10c (ENSA): SNMP e Syslog ----
+! ---- Parte 9 (ENSA): SNMP e Syslog ----
 enable
 configure terminal
-ip access-list standard SNMP-ACL
- permit host 172.20.7.37
- deny any log
-exit
-snmp-server community cisco RO SNMP-ACL
-snmp-server location Split-SW1
+snmp-server community cisco RO
+snmp-server location Pula-SW1
 snmp-server contact admin@isepacademy.ccna.itn.com
 snmp-server trap-source Vlan6
 snmp-server host 172.20.7.37 version 2c cisco
@@ -177,9 +174,16 @@ logging host 172.20.7.37
 end
 copy running-config startup-config
 
-! ---- Parte 10d (ENSA): SSH so a partir de ADMIN e STAFF ----
+! ---- Parte 10c + 10d (ENSA): SNMP so do Server 1 e SSH so de ADMIN/STAFF ----
 enable
 configure terminal
+! ---- Parte 10c: pedidos SNMP so a partir do Server 1 (LibreNMS) ----
+ip access-list standard SNMP-ACL
+ permit host 172.20.7.37
+ deny any log
+exit
+snmp-server community cisco RO SNMP-ACL
+
 ip access-list standard SSH-ACL
  remark ADMINISTRATION Zagreb
  permit 172.20.4.0 0.0.0.255
