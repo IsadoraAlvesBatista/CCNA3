@@ -292,9 +292,9 @@ copy running-config startup-config
 ! ------------------------------------------------------------------------------
 ! [ENSA - Parte 5] Routing (OSPF 100, Default Route DHCP e Rotas IPv6)
 ! ------------------------------------------------------------------------------
-
 enable
 configure terminal
+no ip route 0.0.0.0 0.0.0.0 dhcp
 ip route 0.0.0.0 0.0.0.0 dhcp 1
 
 router ospf 100
@@ -327,11 +327,9 @@ copy running-config startup-config
 ! ------------------------------------------------------------------------------
 enable
 configure terminal
-! a) ACL standard: todas as redes da empresa
 ip access-list standard NAT-ACL
  permit 172.20.0.0 0.0.15.255
 exit
-! b) Interfaces inside/outside
 interface GigabitEthernet0/0/1.5
  ip nat inside
 exit
@@ -365,7 +363,6 @@ exit
 interface GigabitEthernet0/0/2
  ip nat outside
 exit
-! b) NAT dinamico (PAT)
 ip nat inside source list NAT-ACL interface GigabitEthernet0/0/2 overload
 end
 copy running-config startup-config
