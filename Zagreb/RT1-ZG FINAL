@@ -2,10 +2,9 @@
 ! ============================================================
 ! CABLAGEM (desenho do lab):
 !   G0/0 -> MLS1-Zg Fa0/1 | G0/1 -> MLS2-Zg Fa0/1 | G0/2 -> ISEP ACADEMY (DHCP)
-! ANTES DE COLAR:
-!   - Substituir <IP_PUB_ZG>, <IP_PUB_PL>, <IP_PUB_ST> pelos IPs que o
-!     DHCP da ISEP deu a G0/2 de cada router (show ip interface brief)
-!   - Server 1 (LibreNMS) = 172.20.7.37
+! IPs PUBLICOS ATUAIS (confirmar com show ip interface brief se o DHCP mudar):
+!   RT1-Zg = 172.16.200.61 | RT1-Pl = 172.16.200.62 | RT1-St = 172.16.200.64
+!   Server 1 (LibreNMS) = 172.20.7.37
 ! ============================================================
 
 ! ---- Parte 1: limpar e reiniciar (executar A PARTE) ----
@@ -81,29 +80,29 @@ crypto isakmp policy 100
  authentication pre-share
  group 5
 exit
-crypto isakmp key z4gr3bPvl4 address <IP_PUB_PL>
-crypto isakmp key z4gr3b$pl1t address <IP_PUB_ST>
+crypto isakmp key z4gr3bPvl4 address 172.16.200.62
+crypto isakmp key z4gr3b$pl1t address 172.16.200.64
 
 crypto ipsec transform-set TSET esp-aes 128 esp-sha-hmac
  mode tunnel
 exit
 
 ip access-list extended VPN-ZG-PL
- permit gre host <IP_PUB_ZG> host <IP_PUB_PL>
+ permit gre host 172.16.200.61 host 172.16.200.62
  deny ip any any
 exit
 ip access-list extended VPN-ZG-ST
- permit gre host <IP_PUB_ZG> host <IP_PUB_ST>
+ permit gre host 172.16.200.61 host 172.16.200.64
  deny ip any any
 exit
 
 crypto map CROATIA 10 ipsec-isakmp
- set peer <IP_PUB_PL>
+ set peer 172.16.200.62
  set transform-set TSET
  match address VPN-ZG-PL
 exit
 crypto map CROATIA 20 ipsec-isakmp
- set peer <IP_PUB_ST>
+ set peer 172.16.200.64
  set transform-set TSET
  match address VPN-ZG-ST
 exit
@@ -119,7 +118,7 @@ interface Tunnel102
  ip mtu 1400
  ip tcp adjust-mss 1360
  tunnel source GigabitEthernet0/2
- tunnel destination <IP_PUB_PL>
+ tunnel destination 172.16.200.62
  no shutdown
 exit
 interface Tunnel103
@@ -129,7 +128,7 @@ interface Tunnel103
  ip mtu 1400
  ip tcp adjust-mss 1360
  tunnel source GigabitEthernet0/2
- tunnel destination <IP_PUB_ST>
+ tunnel destination 172.16.200.64
  no shutdown
 exit
 
