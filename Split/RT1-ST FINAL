@@ -389,7 +389,7 @@ ephone-dn 1
 exit
 
 ephone 1
- mac-address <MAC_TEL_ST>
+ mac-address 0015.63FF.5EB9
  type 7912
  button 1:1
 exit
