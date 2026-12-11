@@ -198,8 +198,6 @@ ip nat inside source list NAT-ACL interface GigabitEthernet0/2 overload
 ip nat inside source static tcp 172.20.7.36 80 interface GigabitEthernet0/2 80
 ip nat inside source static tcp 172.20.7.36 443 interface GigabitEthernet0/2 443
 ip nat inside source static tcp 172.20.7.36 22 interface GigabitEthernet0/2 22
-end
-copy running-config startup-config
 
 ! ---- Parte 8: NTP (servidor externo + servidor interno de toda a rede) ----
 ntp server 162.159.200.1 prefer
