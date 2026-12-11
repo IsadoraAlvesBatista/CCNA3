@@ -435,15 +435,11 @@ end
 copy running-config startup-config
 
 ! ------------------------------------------------------------------------------
-! [ENSA - Parte 9 + Parte 10c] SNMPv2c e Syslog (com restricao para Server 1)
+! [ENSA - Parte 9] SNMPv2c e Syslog
 ! ------------------------------------------------------------------------------
 enable
 configure terminal
-ip access-list standard SNMP-ACL
- permit host 172.20.7.37
- deny any log
-exit
-snmp-server community cisco RO SNMP-ACL
+snmp-server community cisco RO
 snmp-server location Split
 snmp-server contact admin@isepacademy.ccna.itn.com
 snmp-server trap-source GigabitEthernet0/0/1.6
@@ -459,7 +455,7 @@ end
 copy running-config startup-config
 
 ! ------------------------------------------------------------------------------
-! [ENSA - Parte 10a, 10b, 10d] Restricao de Acessos (ACLs)
+! [ENSA - Parte 10a, 10b, 10c, 10d] Restricao de Acessos (ACLs)
 ! ------------------------------------------------------------------------------
 enable
 configure terminal
@@ -496,6 +492,13 @@ exit
 interface GigabitEthernet0/0/1.40
  ip access-group VOIP-ACL in
 exit
+
+! ---- Parte 10c: pedidos SNMP so a partir do Server 1 (LibreNMS) ----
+ip access-list standard SNMP-ACL
+ permit host 172.20.7.37
+ deny any log
+exit
+snmp-server community cisco RO SNMP-ACL
 
 ! 10d: SSH permitido apenas a partir de ADMIN e STAFF
 ip access-list standard SSH-ACL
