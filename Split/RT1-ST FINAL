@@ -292,9 +292,10 @@ copy running-config startup-config
 ! ------------------------------------------------------------------------------
 ! [ENSA - Parte 5] Routing (OSPF 100, Default Route DHCP e Rotas IPv6)
 ! ------------------------------------------------------------------------------
+
 enable
 configure terminal
-ip route 0.0.0.0 0.0.0.0 dhcp
+ip route 0.0.0.0 0.0.0.0 dhcp 1
 
 router ospf 100
  router-id 3.3.3.3
