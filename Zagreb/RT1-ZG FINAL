@@ -175,10 +175,11 @@ ipv6 route 2001:C::/61 Tunnel103 FE80::3:1
 ipv6 route 2001:C::/61 Tunnel102 FE80::2:1 200
 
 ! ---- Parte 6: NAT ----
-! a) a mesma ACL nos 3 routers: todas as redes da empresa podem ser traduzidas em qualquer RT1
+! a) ACL standard: todas as redes da empresa
 ip access-list standard NAT-ACL
  permit 172.20.0.0 0.0.15.255
 exit
+! b) Interfaces inside/outside
 interface range GigabitEthernet0/0 - 1
  ip nat inside
 exit
@@ -191,12 +192,14 @@ exit
 interface GigabitEthernet0/2
  ip nat outside
 exit
-! b) NAT dinamico (PAT) para o IP da G0/2
+! b) NAT dinamico (PAT)
 ip nat inside source list NAT-ACL interface GigabitEthernet0/2 overload
-! d) port forwarding para o DHCP-SRV (http, https, ssh)
+! d) Port forwarding para o DHCP-SRV (http, https, ssh)
 ip nat inside source static tcp 172.20.7.36 80 interface GigabitEthernet0/2 80
 ip nat inside source static tcp 172.20.7.36 443 interface GigabitEthernet0/2 443
 ip nat inside source static tcp 172.20.7.36 22 interface GigabitEthernet0/2 22
+end
+copy running-config startup-config
 
 ! ---- Parte 8: NTP (servidor externo + servidor interno de toda a rede) ----
 ntp server 162.159.200.1 prefer
