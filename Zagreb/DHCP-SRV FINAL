@@ -149,7 +149,7 @@ ip http authentication local
 ! o firmware tem de estar na flash ANTES deste bloco
 tftp-server flash:CP7912080004SCCP080108A.sbin
 telephony-service
- max-ephones 64
+ max-ephones 58
  max-dn 128
  ip source-address 172.20.7.36 port 2000
  system message Zagreb
@@ -166,12 +166,12 @@ ephone-dn 2
 exit
 
 ephone 1
- mac-address <MAC_TEL_ZG1>
+ mac-address 0015.63AC.AAF1
  type 7912
  button 1:1
 exit
 ephone 2
- mac-address <MAC_TEL_ZG2>
+ mac-address 04C5.A4B0.7B16
  type 7912
  button 1:2
 exit
@@ -207,6 +207,10 @@ exit
 
 end
 copy running-config startup-config
+
+! ---- Partes 8 a 10 (voltar ao modo de configuracao) ----
+enable
+configure terminal
 
 ! ---- Parte 8: NTP ----
 ntp server 172.20.7.97
@@ -249,6 +253,9 @@ exit
 line vty 0 15
  access-class SSH-ACL in
 exit
+
+end
+copy running-config startup-config
 
 ! ---- Se os telefones nao registarem: ----
 ! configure terminal
