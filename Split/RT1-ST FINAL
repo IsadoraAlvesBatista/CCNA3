@@ -327,9 +327,11 @@ copy running-config startup-config
 ! ------------------------------------------------------------------------------
 enable
 configure terminal
+! a) ACL standard: todas as redes da empresa
 ip access-list standard NAT-ACL
  permit 172.20.0.0 0.0.15.255
 exit
+! b) Interfaces inside/outside
 interface GigabitEthernet0/0/1.5
  ip nat inside
 exit
@@ -348,6 +350,12 @@ exit
 interface GigabitEthernet0/0/1.60
  ip nat inside
 exit
+interface Loopback0
+ ip nat inside
+exit
+interface Loopback2
+ ip nat inside
+exit
 interface Tunnel103
  ip nat inside
 exit
@@ -357,6 +365,7 @@ exit
 interface GigabitEthernet0/0/2
  ip nat outside
 exit
+! b) NAT dinamico (PAT)
 ip nat inside source list NAT-ACL interface GigabitEthernet0/0/2 overload
 end
 copy running-config startup-config
