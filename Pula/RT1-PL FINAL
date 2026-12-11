@@ -327,11 +327,9 @@ copy running-config startup-config
 ! ------------------------------------------------------------------------------
 enable
 configure terminal
-! a) ACL standard: todas as redes da empresa
 ip access-list standard NAT-ACL
  permit 172.20.0.0 0.0.15.255
 exit
-! b) Interfaces inside/outside
 interface GigabitEthernet0/1.5
  ip nat inside
 exit
@@ -365,7 +363,6 @@ exit
 interface GigabitEthernet0/2
  ip nat outside
 exit
-! b) NAT dinamico (PAT)
 ip nat inside source list NAT-ACL interface GigabitEthernet0/2 overload
 end
 copy running-config startup-config
@@ -395,6 +392,17 @@ ephone 1
  mac-address <MAC_TEL_PL>
  type 7912
  button 1:1
+exit
+
+! Sinalizacao H.323 sai com o IP da VLAN 40 (nao do tunel) + IPs confiaveis
+voice service voip
+ ip address trusted list
+  ipv4 172.20.0.0 255.255.240.0
+  ipv4 10.0.0.0 255.255.255.240
+ exit
+exit
+interface GigabitEthernet0/1.40
+ h323-gateway voip bind srcaddr 172.20.11.65
 exit
 
 dial-peer voice 1000 voip
