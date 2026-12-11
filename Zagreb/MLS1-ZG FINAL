@@ -281,12 +281,8 @@ ipv6 route ::/0 FastEthernet0/1 FE80::1:1
 ! ---- Parte 8: NTP ----
 ntp server 172.20.7.97
 
-! ---- Parte 9 + 10c: SNMP e Syslog ----
-ip access-list standard SNMP-ACL
- permit host 172.20.7.37
- deny any log
-exit
-snmp-server community cisco RO SNMP-ACL
+! ---- Parte 9: SNMP e Syslog ----
+snmp-server community cisco RO
 snmp-server location Zagreb
 snmp-server contact admin@isepacademy.ccna.itn.com
 snmp-server trap-source Vlan6
@@ -335,6 +331,13 @@ exit
 interface Vlan40
  ip access-group VOIP-ACL in
 exit
+
+! ---- Parte 10c: pedidos SNMP so a partir do Server 1 (LibreNMS) ----
+ip access-list standard SNMP-ACL
+ permit host 172.20.7.37
+ deny any log
+exit
+snmp-server community cisco RO SNMP-ACL
 
 ! ---- Parte 10d: SSH so a partir de ADMIN e STAFF ----
 ip access-list standard SSH-ACL
