@@ -136,7 +136,8 @@ exit
 ! ---- Parte 5: OSPF 100 + default route do DHCP ----
 ! (sem rotas estaticas IPv4 do SRWE; se carregaste a config SRWE antes, corre o bloco
 !  "REMOVER ESTATICAS SRWE" no fim deste ficheiro)
-ip route 0.0.0.0 0.0.0.0 dhcp
+no ip route 0.0.0.0 0.0.0.0 dhcp
+ip route 0.0.0.0 0.0.0.0 dhcp 1
 
 router ospf 100
  router-id 1.1.1.1
