@@ -375,7 +375,7 @@ enable
 configure terminal
 tftp-server flash:CP7912080004SCCP080108A.sbin
 telephony-service
- max-ephones 64
+ max-ephones 58
  max-dn 128
  ip source-address 172.20.11.65 port 2000
  system message Pula
