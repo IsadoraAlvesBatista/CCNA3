@@ -358,7 +358,7 @@ copy running-config startup-config
 ! ============================================================
 ! configure terminal
 ! no ip route 0.0.0.0 0.0.0.0 172.20.7.97
-! no ipv6 route ::/0 GigabitEthernet1/0/1 FE80::1
+! no ipv6 route ::/0 FastEthernet0/1 FE80::1
 ! end
 
 ! ---- Verificacao ----
