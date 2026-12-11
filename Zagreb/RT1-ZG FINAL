@@ -205,12 +205,8 @@ ntp server 216.239.35.0
 ntp master 5
 ntp update-calendar
 
-! ---- Parte 9 + 10c: SNMP e Syslog (so o Server 1 faz pedidos SNMP) ----
-ip access-list standard SNMP-ACL
- permit host 172.20.7.37
- deny any log
-exit
-snmp-server community cisco RO SNMP-ACL
+! ---- Parte 9: SNMP e Syslog ----
+snmp-server community cisco RO
 snmp-server location Zagreb
 snmp-server contact admin@isepacademy.ccna.itn.com
 snmp-server trap-source GigabitEthernet0/0
@@ -222,6 +218,13 @@ logging on
 logging trap informational
 logging source-interface GigabitEthernet0/0
 logging host 172.20.7.37
+
+! ---- Parte 10c: pedidos SNMP so a partir do Server 1 (LibreNMS) ----
+ip access-list standard SNMP-ACL
+ permit host 172.20.7.37
+ deny any log
+exit
+snmp-server community cisco RO SNMP-ACL
 
 ! ---- Parte 10d: SSH so a partir de ADMIN e STAFF ----
 ip access-list standard SSH-ACL
