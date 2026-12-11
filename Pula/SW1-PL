@@ -156,14 +156,10 @@ ntp server 172.20.7.97
 end
 copy running-config startup-config
 
-! ---- Parte 9 + 10c (ENSA): SNMP e Syslog ----
+! ---- Parte 9 (ENSA): SNMP e Syslog ----
 enable
 configure terminal
-ip access-list standard SNMP-ACL
- permit host 172.20.7.37
- deny any log
-exit
-snmp-server community cisco RO SNMP-ACL
+snmp-server community cisco RO
 snmp-server location Pula-SW1
 snmp-server contact admin@isepacademy.ccna.itn.com
 snmp-server trap-source Vlan6
@@ -178,9 +174,16 @@ logging host 172.20.7.37
 end
 copy running-config startup-config
 
-! ---- Parte 10d (ENSA): SSH so a partir de ADMIN e STAFF ----
+! ---- Parte 10c + 10d (ENSA): SNMP so do Server 1 e SSH so de ADMIN/STAFF ----
 enable
 configure terminal
+! ---- Parte 10c: pedidos SNMP so a partir do Server 1 (LibreNMS) ----
+ip access-list standard SNMP-ACL
+ permit host 172.20.7.37
+ deny any log
+exit
+snmp-server community cisco RO SNMP-ACL
+
 ip access-list standard SSH-ACL
  remark ADMINISTRATION Zagreb
  permit 172.20.4.0 0.0.0.255
